@@ -22,5 +22,5 @@ Include enough detail to reproduce (OS, Python version, steps, and impact). You 
 ## Non-goals / expected trust boundary
 
 - The tool can read and modify git worktrees you point it at; treat the catalog and the UI as trusted local configuration.
-- Folder picking on macOS uses `osascript`; path entry can target any folder the OS user can access.
+- Folder picking uses `osascript` on macOS and the system dialog on Windows; if it is unavailable, path entry can target any folder the OS user can access.
 - Credential prompts are disabled for git (`GIT_TERMINAL_PROMPT=0`); configure git credentials outside this app.

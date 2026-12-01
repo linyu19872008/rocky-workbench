@@ -13,7 +13,11 @@ DB_ENV = "ROCKY_WORKBENCH_DB"
 
 
 class ConfigError(Exception):
-    pass
+    """User-facing configuration error with an optional stable code."""
+
+    def __init__(self, message: str = "", code: str = "") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass(frozen=True)

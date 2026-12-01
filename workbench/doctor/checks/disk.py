@@ -24,7 +24,7 @@ def check_disk(
     min_free_gb: float,
     warn_free_gb: float,
 ) -> list[CheckResult]:
-    volumes: dict[int, tuple[str, Path]] = {}
+    volumes: dict[object, tuple[str, Path]] = {}
     for path in paths:
         candidate = path.expanduser()
         try:
@@ -33,9 +33,15 @@ def check_disk(
             continue
         if not candidate.is_dir():
             continue
-        label = _volume_label(candidate.resolve())
-        if stat.st_dev not in volumes:
-            volumes[stat.st_dev] = (label, candidate)
+        resolved = candidate.resolve()
+        label = _volume_label(resolved)
+        if os.name == "nt":
+            drive, _ = os.path.splitdrive(str(resolved))
+            key: object = ("drive", drive.casefold()) if drive else ("path", str(resolved).casefold())
+        else:
+            key = stat.st_dev
+        if key not in volumes:
+            volumes[key] = (label, candidate)
 
     results: list[CheckResult] = []
     for device, (label, representative) in sorted(volumes.items(), key=lambda item: item[1][0]):

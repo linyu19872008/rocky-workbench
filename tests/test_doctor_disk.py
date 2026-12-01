@@ -1,4 +1,3 @@
-import shutil
 import sys
 import tempfile
 import unittest
@@ -7,13 +6,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from tests.support import remove_tree
 from workbench.doctor.checks.disk import check_disk
 
 
 class DoctorDiskTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp)
+        self.addCleanup(remove_tree, self.tmp)
 
     def test_same_filesystem_is_reported_once(self):
         first = self.tmp / "one"

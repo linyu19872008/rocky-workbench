@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
+import sys
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -151,20 +153,101 @@ def folder_script(default: str | None = None) -> str:
     return script + ")"
 
 
-def choose_folder(default: str | None = None, runner: Callable | None = None) -> str:
-    run = runner or subprocess.run
-    result = run(["osascript", "-e", folder_script(default)], capture_output=True, text=True)
+_WINDOWS_PICKER_SCRIPT = r"""
+Add-Type -AssemblyName System.Windows.Forms
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+$dialog.Description = 'Select the directory that contains your code'
+if ($env:ROCKY_WORKBENCH_PICK_DEFAULT) {
+    $dialog.SelectedPath = $env:ROCKY_WORKBENCH_PICK_DEFAULT
+}
+$result = $dialog.ShowDialog()
+if ($result -ne [System.Windows.Forms.DialogResult]::OK) { exit 2 }
+[Console]::Out.Write($dialog.SelectedPath)
+"""
+
+
+def _clean_selected_path(path: str) -> str:
+    path = path.strip()
+    if os.name == "nt":
+        if len(path) > 3 and path.endswith("\\"):
+            path = path[:-1]
+    elif path.endswith("/") and path != "/":
+        path = path[:-1]
+    return path
+
+
+def _choose_folder_macos(default: str | None, run: Callable) -> str:
+    try:
+        result = run(
+            ["osascript", "-e", folder_script(default)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except OSError as exc:
+        raise ConfigError(
+            "System folder picker is unavailable; type the path instead",
+            code="picker_unavailable",
+        ) from exc
     if result.returncode != 0:
         error = (result.stderr or "").strip()
         if "User canceled" in error or "-128" in error:
             raise FolderCancelled()
-        raise ConfigError(error or "Could not open folder picker")
-    path = (result.stdout or "").strip()
-    if path.endswith("/") and path != "/":
-        path = path[:-1]
+        raise ConfigError(error or "Could not open folder picker", code="picker_failed")
+    path = _clean_selected_path(result.stdout or "")
     if not path:
-        raise ConfigError("No directory selected")
+        raise ConfigError("No directory selected", code="picker_failed")
     return path
+
+
+def _choose_folder_windows(default: str | None, run: Callable) -> str:
+    executable = shutil.which("powershell") or shutil.which("pwsh")
+    if not executable:
+        raise ConfigError(
+            "System folder picker is unavailable; type the path instead",
+            code="picker_unavailable",
+        )
+    env = os.environ.copy()
+    if default and os.path.isdir(default):
+        env["ROCKY_WORKBENCH_PICK_DEFAULT"] = default
+    try:
+        result = run(
+            [executable, "-NoProfile", "-STA", "-Command", _WINDOWS_PICKER_SCRIPT],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+            env=env,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ConfigError(
+            "System folder picker is unavailable; type the path instead",
+            code="picker_unavailable",
+        ) from exc
+    if result.returncode == 2:
+        raise FolderCancelled()
+    if result.returncode != 0:
+        error = (result.stderr or "").strip()
+        raise ConfigError(error or "Could not open folder picker", code="picker_failed")
+    path = _clean_selected_path(result.stdout or "")
+    if not path:
+        raise ConfigError("No directory selected", code="picker_failed")
+    return path
+
+
+def choose_folder(default: str | None = None, runner: Callable | None = None) -> str:
+    run = runner or subprocess.run
+    if sys.platform == "darwin":
+        return _choose_folder_macos(default, run)
+    if os.name == "nt":
+        return _choose_folder_windows(default, run)
+    raise ConfigError(
+        "System folder picker is unavailable; type the path instead",
+        code="picker_unavailable",
+    )
 
 
 def pick_directory(db_path: Path, chooser: Callable[[str | None], str] | None = None):

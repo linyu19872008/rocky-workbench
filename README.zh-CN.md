@@ -26,7 +26,8 @@
 
 - Python 3.11+，只用标准库
 - 本机已安装 `git`，远端名为 `origin`
-- 「选择目录…」依赖 macOS 的 `osascript`（也可手填路径）
+- 「选择目录…」在 macOS 用 `osascript`，Windows 用系统对话框；其他平台可直接手填路径
+- 支持 Windows 10/11 x64；没有 `python3` 时用 `py -3 -m workbench …`
 
 从 PyPI 安装：
 
@@ -173,7 +174,7 @@ python3 /path/to/rocky-workbench/workbench/__main__.py status
 
 ## 开发与维护
 
-推到 `main` 或向 `main` 开 PR 时，GitHub Actions 会在 Ubuntu 上跑 Python 3.11–3.14、在 macOS 上跑 3.13，并执行 lint、仓库一致性检查和 wheel 安装冒烟测试。
+推到 `main` 或向 `main` 开 PR 时，GitHub Actions 会在 Ubuntu 上跑 Python 3.11–3.14、在 macOS/Windows 上跑 3.13，并执行 lint、仓库一致性检查和 wheel 安装冒烟测试。
 
 ```bash
 python3 -m unittest discover -s tests

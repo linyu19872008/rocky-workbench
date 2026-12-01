@@ -1,5 +1,4 @@
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -9,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from tests.support import remove_tree
 from workbench.doctor.runner import run_doctor
 from workbench.repos.store import add_directory, add_repo, ensure_ready
 
@@ -36,7 +36,7 @@ def git_init(path: Path) -> None:
 class DoctorRunnerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp)
+        self.addCleanup(remove_tree, self.tmp)
         self.db = self.tmp / "workbench.db"
         self.manifest = self.tmp / "rocky-workbench.toml"
         self.manifest.write_text(

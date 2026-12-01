@@ -10,6 +10,15 @@ from workbench.doctor.models import CheckResult
 from workbench.repos.store import Directory
 
 
+def _readable(path: Path) -> bool:
+    try:
+        with os.scandir(path) as entries:
+            next(entries, None)
+    except OSError:
+        return False
+    return True
+
+
 def check_directories(directories: list[Directory]) -> list[CheckResult]:
     results: list[CheckResult] = []
     for directory in directories:
@@ -19,7 +28,7 @@ def check_directories(directories: list[Directory]) -> list[CheckResult]:
             severity = "fail"
             detail = "directory does not exist"
             fix = "Fix the catalog path or re-add the directory"
-        elif not os.access(path, os.R_OK):
+        elif not _readable(path):
             severity = "fail"
             detail = "directory is not readable"
             fix = "Check filesystem permissions"

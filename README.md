@@ -25,7 +25,8 @@ A local workbench that checks out each enabled repo to its target branch and **f
 
 - Python 3.11+, standard library only
 - `git` installed locally; remote name `origin`
-- **Choose folder…** uses macOS `osascript` (you can also type a path)
+- **Choose folder…** uses macOS `osascript` or the Windows system dialog; on other platforms, type the path
+- Windows 10/11 x64 is supported; use `py -3 -m workbench …` when `python3` is not on PATH
 
 Install from PyPI:
 
@@ -44,7 +45,7 @@ Open http://127.0.0.1:8765/ (the terminal prints the real URL). Another port: `p
 
 On first launch the catalog is empty:
 
-1. Click **Add** and pick a code directory (system folder dialog or typed path).
+1. Click **Add** and pick a code directory (system folder dialog or typed path). If the dialog is unavailable, the path field remains usable.
 2. Select repos, set the target branch (**Keep current** or **Specific branch**), choose enabled or not, then **Add repos**.
 3. Click **Check for updates**. By default it only reads local `origin/*`. To talk to the remote, open the adjacent menu and choose **Also fetch remote**.
 
@@ -172,7 +173,7 @@ Primarily for `sync` (`status` returns 0 when the catalog is valid; a temporaril
 
 ## Development
 
-Pushes and PRs to `main` run the suite on Python 3.11–3.14 (Ubuntu) and 3.13 (macOS), plus lint, repository checks, and a wheel install smoke test via GitHub Actions.
+Pushes and PRs to `main` run the suite on Python 3.11–3.14 (Ubuntu) and 3.13 (macOS/Windows), plus lint, repository checks, and a wheel install smoke test via GitHub Actions.
 
 ```bash
 python3 -m unittest discover -s tests

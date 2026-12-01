@@ -300,10 +300,21 @@
     return data;
   }
 
+  function pickerErrorMessage(error) {
+    if (error && error.code === "picker_unavailable") {
+      return t("repos.folder_picker_unavailable");
+    }
+    return error && error.message ? error.message : t("repos.folder_picker_failed");
+  }
+
   async function requestJSON(url, options) {
     const response = await fetch(url, options);
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.message || t("repos.request_failed"));
+    if (!response.ok) {
+      const error = new Error(data.message || t("repos.request_failed"));
+      error.code = data.code || "";
+      throw error;
+    }
     return data;
   }
 
@@ -1734,7 +1745,7 @@
       renderAll();
       return data.directoryId || null;
     } catch (error) {
-      UI.toast(error.message || t('repos.folder_picker_failed'), { tone: "danger" });
+      UI.toast(pickerErrorMessage(error), { tone: "danger" });
       return null;
     }
   }
@@ -1799,7 +1810,7 @@
         <div id="sheet-newdir" class="newdir" hidden>
           <label class="field-label" for="sheet-path">${t("repos.dir_path_label")}</label>
           <div class="row-inline">
-            <input id="sheet-path" class="input mono" type="text" placeholder="/Users/you/code/project" autocomplete="off">
+            <input id="sheet-path" class="input mono" type="text" placeholder="~/code/project" autocomplete="off">
             <button type="button" class="btn ghost" id="sheet-add-dir">${t("repos.add_directory_btn")}</button>
           </div>
           <p class="field-hint">${t("repos.dir_path_hint")}</p>
@@ -2024,6 +2035,28 @@
     }
   }
 
+  function useManualDirectoryFallback(message) {
+    if (!S.sheet) return;
+    S.sheet.addingDirectory = true;
+    S.sheet.directoryId = "";
+    S.sheet.project = "";
+    S.sheet.projects = [];
+    S.sheet.loadingProjects = false;
+    S.sheet.branches = [];
+    S.sheet.currentBranch = "";
+    S.sheet.branchMode = "stay";
+    S.sheet.branch = "";
+    S.sheet.projectQuery = "";
+    const refs = sheetEls();
+    if (refs.projectSearch) refs.projectSearch.value = "";
+    renderSheetDirs();
+    renderSheetProjects();
+    renderSheetBranches();
+    updateSheetSave();
+    showSheetError("err-dir", message);
+    if (refs.path) refs.path.focus();
+  }
+
   async function onSheetPick() {
     const button = S.sheetModal.modal.querySelector("#sheet-pick");
     button.disabled = true;
@@ -2045,7 +2078,8 @@
         await loadProjects(data.directoryId);
       }
     } catch (error) {
-      showSheetError("err-dir", error.message);
+      if (!S.sheet) return;
+      useManualDirectoryFallback(pickerErrorMessage(error));
     } finally {
       if (S.sheetModal) {
         button.disabled = false;

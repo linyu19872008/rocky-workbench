@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 
@@ -13,7 +14,7 @@ from workbench.doctor.manifest import ToolRequirement
 from workbench.doctor.models import CheckResult
 
 VERSION_RE = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?")
-ALIASES = {"python": ("python3", "python")}
+ALIASES = {"python": ("python3", "python", "py")}
 DISPLAY = {
     "python": "Python",
     "git": "git",
@@ -40,6 +41,8 @@ class ToolStatus:
 
 
 def _find_executable(name: str) -> tuple[str, str] | None:
+    if name == "python" and sys.executable:
+        return "python", sys.executable
     for candidate in ALIASES.get(name, (name,)):
         found = shutil.which(candidate)
         if found:
@@ -53,6 +56,7 @@ def _read_version(executable: str, deadline: float) -> tuple[int, ...] | None:
             [executable, "--version"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             errors="replace",
             check=False,
             timeout=timeout_for(deadline, 5),
