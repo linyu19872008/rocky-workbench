@@ -24,7 +24,7 @@ from workbench.server import WorkbenchHandler
 class ServerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp)
+        self.addCleanup(shutil.rmtree, self.tmp, True)
         self.db = self.tmp / "workbench.db"
         root = self.tmp / "code"
         root.mkdir()

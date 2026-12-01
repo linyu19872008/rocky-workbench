@@ -250,7 +250,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             directory = pick_directory(self.db_path)
         except ConfigError as exc:
             status = 409 if str(exc) == "Folder picker already open" else 400
-            self._json({"message": str(exc)}, status=status)
+            self._json({"message": str(exc), "code": getattr(exc, "code", "")}, status=status)
             return
         if directory is None:
             self._json({"cancelled": True})

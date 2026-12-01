@@ -14,6 +14,15 @@ from workbench.repos.service import DEFAULT_JOBS, KINDS, run_all, select_specs
 from workbench.repos.store import ensure_ready, list_repos
 
 
+def _configure_stdio() -> None:
+    """Avoid UnicodeEncodeError on legacy Windows consoles; keep the host encoding."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def die(message: str, code: int = 2) -> None:
     print(message, file=sys.stderr)
     raise SystemExit(code)
@@ -125,6 +134,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    _configure_stdio()
     args = parse_args(sys.argv[1:] if argv is None else argv)
     if args.command == "doctor":
         from workbench.doctor.runner import run_doctor

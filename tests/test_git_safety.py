@@ -5,10 +5,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import workbench.repos.git as git_module
 from workbench.repos.config_file import RepoSpec
 from workbench.repos.git import sync_one
 
@@ -105,3 +107,25 @@ class GitSafetyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GitCommandTest(unittest.TestCase):
+    @mock.patch.object(git_module.subprocess, "run")
+    def test_windows_git_uses_utf8_and_long_paths(self, run):
+        with mock.patch.object(git_module.os, "name", "nt"):
+            git_module.git("C:\\repo", "status", "--porcelain")
+
+        command = run.call_args.args[0]
+        kwargs = run.call_args.kwargs
+        self.assertIn("core.quotepath=false", command)
+        self.assertIn("core.longpaths=true", command)
+        self.assertEqual(kwargs["encoding"], "utf-8")
+        self.assertEqual(kwargs["env"]["GCM_INTERACTIVE"], "Never")
+
+    @mock.patch.object(git_module.subprocess, "run")
+    def test_posix_git_does_not_enable_windows_long_paths(self, run):
+        with mock.patch.object(git_module.os, "name", "posix"):
+            git_module.git("/repo", "status", "--porcelain")
+
+        command = run.call_args.args[0]
+        self.assertNotIn("core.longpaths=true", command)

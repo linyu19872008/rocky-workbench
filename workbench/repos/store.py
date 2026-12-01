@@ -81,8 +81,16 @@ def list_repos_readonly(db_path: Path) -> list[RepoSpec]:
 
 def add_directory(db_path: Path, path: str) -> Directory:
     resolved = _existing_dir(path)
+    key = _path_key(resolved)
     with _session(db_path) as conn:
-        row = conn.execute("SELECT id, path FROM directories WHERE path = ?", (resolved,)).fetchone()
+        row = next(
+            (
+                candidate
+                for candidate in conn.execute("SELECT id, path FROM directories ORDER BY id").fetchall()
+                if _path_key(candidate["path"]) == key
+            ),
+            None,
+        )
         if row is None:
             cursor = conn.execute("INSERT INTO directories (path) VALUES (?)", (resolved,))
             directory_id = int(cursor.lastrowid)
@@ -99,10 +107,17 @@ def add_repo(db_path: Path, directory_id: int, name: str, branch: str, enabled: 
         directory = conn.execute("SELECT id, path FROM directories WHERE id = ?", (directory_id,)).fetchone()
         if directory is None:
             raise ConfigError("Directory not found")
-        taken = conn.execute(
-            "SELECT id FROM repos WHERE directory_id = ? AND name = ?",
-            (directory_id, name),
-        ).fetchone()
+        taken = next(
+            (
+                candidate
+                for candidate in conn.execute(
+                    "SELECT id, name FROM repos WHERE directory_id = ?",
+                    (directory_id,),
+                ).fetchall()
+                if _path_key(candidate["name"]) == _path_key(name)
+            ),
+            None,
+        )
         if taken is not None:
             raise ConfigError(f"{name} is already in the catalog")
         repo_path = os.path.join(directory["path"], name)
@@ -150,6 +165,11 @@ def remove_repo(db_path: Path, repo_id: int) -> None:
         if found["enabled"]:
             raise ConfigError("Disable the repo before removing it")
         conn.execute("DELETE FROM repos WHERE id = ?", (repo_id,))
+
+
+def _path_key(path: str) -> str:
+    """Compare paths the way the host file system does, without changing display."""
+    return os.path.normcase(os.path.normpath(path))
 
 
 def _existing_dir(path: str) -> str:

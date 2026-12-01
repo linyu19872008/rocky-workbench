@@ -7,10 +7,12 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import workbench.repos.service as service_module
 from workbench.repos.config_file import ConfigError, RepoSpec
 from workbench.repos.git import Outcome
 from workbench.repos.service import (
@@ -112,26 +114,88 @@ class FolderPickTest(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
 
+    @unittest.skipUnless(sys.platform == "darwin", "AppleScript folder picker")
     def test_script_starts_in_an_existing_directory(self):
         script = folder_script(str(self.tmp))
         self.assertIn("Select the directory that contains your code", script)
         self.assertIn(str(self.tmp), script)
 
+    @unittest.skipUnless(sys.platform == "darwin", "AppleScript folder picker")
     def test_script_skips_a_missing_default(self):
         self.assertNotIn("default location", folder_script(str(self.tmp / "missing")))
 
     def test_cancel_is_not_an_error(self):
-        def runner(args, capture_output, text):
+        def runner(args, **kwargs):
             return subprocess.CompletedProcess(args, 1, "", "execution error: User canceled. (-128)")
 
-        with self.assertRaises(FolderCancelled):
-            choose_folder(runner=runner)
+        with (
+            mock.patch.object(service_module.sys, "platform", "darwin"),
+            mock.patch.object(service_module.os, "name", "posix"),
+        ):
+            with self.assertRaises(FolderCancelled):
+                choose_folder(runner=runner)
 
     def test_chosen_path_drops_the_trailing_slash(self):
-        def runner(args, capture_output, text):
+        def runner(args, **kwargs):
             return subprocess.CompletedProcess(args, 0, "/tmp/code/\n", "")
 
-        self.assertEqual(choose_folder(runner=runner), "/tmp/code")
+        with (
+            mock.patch.object(service_module.sys, "platform", "darwin"),
+            mock.patch.object(service_module.os, "name", "posix"),
+        ):
+            self.assertEqual(choose_folder(runner=runner), "/tmp/code")
+
+    def test_windows_picker_uses_powershell(self):
+        seen = {}
+
+        def runner(args, **kwargs):
+            seen["args"] = args
+            seen["env"] = kwargs.get("env")
+            return subprocess.CompletedProcess(args, 0, "C:\\Users\\me\\code\r\n", "")
+
+        executable = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+        with (
+            mock.patch.object(service_module.sys, "platform", "win32"),
+            mock.patch.object(service_module.os, "name", "nt"),
+            mock.patch.object(service_module.shutil, "which", return_value=executable),
+        ):
+            self.assertEqual(choose_folder(runner=runner), "C:\\Users\\me\\code")
+
+        self.assertEqual(seen["args"][0], executable)
+        self.assertIn("-STA", seen["args"])
+        self.assertIn("FolderBrowserDialog", seen["args"][-1])
+        self.assertIsInstance(seen["env"], dict)
+
+    def test_windows_picker_cancel_is_not_an_error(self):
+        def runner(args, **kwargs):
+            return subprocess.CompletedProcess(args, 2, "", "")
+
+        with (
+            mock.patch.object(service_module.sys, "platform", "win32"),
+            mock.patch.object(service_module.os, "name", "nt"),
+            mock.patch.object(service_module.shutil, "which", return_value="powershell.exe"),
+        ):
+            with self.assertRaises(FolderCancelled):
+                choose_folder(runner=runner)
+
+    def test_picker_unavailable_is_a_config_error(self):
+        with (
+            mock.patch.object(service_module.sys, "platform", "linux"),
+            mock.patch.object(service_module.os, "name", "posix"),
+        ):
+            with self.assertRaises(ConfigError) as caught:
+                choose_folder()
+        self.assertEqual(caught.exception.code, "picker_unavailable")
+
+    def test_windows_picker_without_powershell_is_unavailable(self):
+        with (
+            mock.patch.object(service_module.sys, "platform", "win32"),
+            mock.patch.object(service_module.os, "name", "nt"),
+            mock.patch.object(service_module.shutil, "which", return_value=None),
+        ):
+            with self.assertRaises(ConfigError) as caught:
+                choose_folder()
+        self.assertEqual(caught.exception.code, "picker_unavailable")
 
     def test_cancel_does_not_register_a_directory(self):
         db = self.tmp / "workbench.db"

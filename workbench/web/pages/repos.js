@@ -300,10 +300,21 @@
     return data;
   }
 
+  function pickerErrorMessage(error) {
+    if (error && error.code === "picker_unavailable") {
+      return t("repos.folder_picker_unavailable");
+    }
+    return error && error.message ? error.message : t("repos.folder_picker_failed");
+  }
+
   async function requestJSON(url, options) {
     const response = await fetch(url, options);
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.message || t("repos.request_failed"));
+    if (!response.ok) {
+      const error = new Error(data.message || t("repos.request_failed"));
+      error.code = data.code || "";
+      throw error;
+    }
     return data;
   }
 
@@ -1734,7 +1745,7 @@
       renderAll();
       return data.directoryId || null;
     } catch (error) {
-      UI.toast(error.message || t('repos.folder_picker_failed'), { tone: "danger" });
+      UI.toast(pickerErrorMessage(error), { tone: "danger" });
       return null;
     }
   }
@@ -1799,7 +1810,7 @@
         <div id="sheet-newdir" class="newdir" hidden>
           <label class="field-label" for="sheet-path">${t("repos.dir_path_label")}</label>
           <div class="row-inline">
-            <input id="sheet-path" class="input mono" type="text" placeholder="/Users/you/code/project" autocomplete="off">
+            <input id="sheet-path" class="input mono" type="text" placeholder="~/code/project" autocomplete="off">
             <button type="button" class="btn ghost" id="sheet-add-dir">${t("repos.add_directory_btn")}</button>
           </div>
           <p class="field-hint">${t("repos.dir_path_hint")}</p>
@@ -2045,7 +2056,12 @@
         await loadProjects(data.directoryId);
       }
     } catch (error) {
-      showSheetError("err-dir", error.message);
+      if (!S.sheet) return;
+      S.sheet.addingDirectory = true;
+      renderSheetDirs();
+      showSheetError("err-dir", pickerErrorMessage(error));
+      const refs = sheetEls();
+      if (refs.path) refs.path.focus();
     } finally {
       if (S.sheetModal) {
         button.disabled = false;

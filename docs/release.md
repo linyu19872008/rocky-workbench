@@ -77,8 +77,8 @@ fails the release when the artifact is not installable.
 - [ ] `/api/*` breaking changes are versioned or explicitly frozen
 - [ ] a 0.x catalog upgrades to 1.0 through the migration chain
 - [ ] `CHANGELOG.md`, release workflow, tag ruleset, and version check are active
-- [ ] supported platforms and Python versions are documented (Windows only if
-      actually tested)
+- [ ] supported platforms and Python versions are documented (Windows requires
+      CI plus the manual VM checklist)
 
 ## Database rules
 

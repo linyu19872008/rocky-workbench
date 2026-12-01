@@ -23,7 +23,7 @@ def check_env(configs: tuple[tuple[DirectoryConfig, int], ...]) -> list[CheckRes
             if not present:
                 severity = "fail" if key in required else "warn"
                 detail = "missing"
-                fix = f"export {key}=..."
+                fix = f"Set {key} in the environment that launches workbench"
             results.append(
                 CheckResult(
                     id=f"env.{directory_id}.{key}",

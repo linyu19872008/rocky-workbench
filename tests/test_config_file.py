@@ -77,6 +77,26 @@ class CatalogStoreTest(unittest.TestCase):
         self.assertEqual(versions, [1])
         self.assertEqual([spec.name for spec in list_repos(self.db)], ["alpha"])
 
+    @unittest.skipUnless(os.name == "nt", "Windows paths are case-insensitive")
+    def test_directory_is_case_insensitive_on_windows(self):
+        root = self.tmp / "code"
+        root.mkdir()
+        first = add_directory(self.db, str(root))
+        second = add_directory(self.db, str(root).upper())
+        self.assertEqual(first.id, second.id)
+        self.assertEqual(len(list_directories(self.db)), 1)
+
+    @unittest.skipUnless(os.name == "nt", "Windows paths are case-insensitive")
+    def test_repo_name_is_case_insensitive_on_windows(self):
+        root = self.tmp / "code"
+        root.mkdir()
+        git_init(root / "alpha")
+        directory = add_directory(self.db, str(root))
+        add_repo(self.db, directory.id, "alpha", "prod_21", True)
+        with self.assertRaises(ConfigError) as caught:
+            add_repo(self.db, directory.id, "ALPHA", "prod_21", True)
+        self.assertIn("already in the catalog", str(caught.exception))
+
     def test_duplicate_project_is_rejected(self):
         root = self.tmp / "code"
         root.mkdir()

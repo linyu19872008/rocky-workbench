@@ -56,10 +56,17 @@ def git(path: str, *args: str, timeout: int = GIT_TIMEOUT) -> subprocess.Complet
     env = os.environ.copy()
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["LC_ALL"] = "C"
+    if os.name == "nt":
+        env["GCM_INTERACTIVE"] = "Never"
+    command = ["git", "-c", "advice.detachedHead=false", "-c", "core.quotepath=false"]
+    if os.name == "nt":
+        command.extend(["-c", "core.longpaths=true"])
+    command.extend(["-C", path, *args])
     return subprocess.run(
-        ["git", "-c", "advice.detachedHead=false", "-C", path, *args],
+        command,
         capture_output=True,
         text=True,
+        encoding="utf-8",
         errors="replace",
         timeout=timeout,
         env=env,
