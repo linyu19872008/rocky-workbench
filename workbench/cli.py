@@ -68,8 +68,8 @@ def print_sync_summary(results: list[Outcome]) -> None:
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="workbench",
-        description="按清单切换各仓库的目标分支，并只做快进拉取。",
+        prog="rocky-workbench",
+        description="Rocky Workbench：按清单切换各仓库的目标分支，并只做快进拉取。",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "示例:\n"
@@ -80,6 +80,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "  python3 -m workbench sync api-mall-v2 vue-manage\n"
             "  python3 -m workbench serve\n"
             "\n"
+            "Python 包名仍是 workbench，所以命令用 python3 -m workbench。\n"
             "清单在 data/workbench.db。每条记录有自己的目标分支。\n"
             "分支写 stay 表示停在当前分支，只做快进拉取。\n"
             "有本地改动、正在合并或变基的仓库会跳过。\n"
@@ -98,7 +99,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     sync.add_argument("names", nargs="*", help="仓库名，不写就是全部启用的仓库")
     sync.add_argument("--jobs", type=int, default=DEFAULT_JOBS, help=f"同时处理的仓库数，默认 {DEFAULT_JOBS}")
 
-    serve = sub.add_parser("serve", help="打开本机工作台页面")
+    serve = sub.add_parser("serve", help="打开本机 Rocky Workbench 页面")
     serve.add_argument("--host", default="127.0.0.1", help="监听地址，默认只对本机开放")
     serve.add_argument("--port", type=int, default=8765, help="端口，默认 8765")
     return parser.parse_args(argv)

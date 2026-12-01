@@ -1,4 +1,4 @@
-"""本机工作台。只监听 127.0.0.1，页面和接口都从这里提供。"""
+"""Rocky Workbench 本机服务。只监听 127.0.0.1，页面和接口都从这里提供。"""
 
 from __future__ import annotations
 
@@ -355,14 +355,14 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
 def serve(host: str, port: int, db_path: Path) -> None:
     adopt_legacy_db(db_path)
     if host not in {"127.0.0.1", "localhost", "::1"}:
-        raise SystemExit("工作台只监听本机地址")
+        raise SystemExit("Rocky Workbench 只监听本机地址")
     WorkbenchHandler.db_path = db_path.resolve()
     try:
         server = ThreadingHTTPServer((host, port), WorkbenchHandler)
     except OSError as exc:
         raise SystemExit(f"无法在 {host}:{port} 启动：{exc}") from exc
     url = f"http://{host}:{port}/"
-    print(f"工作台已打开 {url}", flush=True)
+    print(f"Rocky Workbench 已打开 {url}", flush=True)
     print("按 Ctrl+C 停止", flush=True)
     try:
         server.serve_forever()

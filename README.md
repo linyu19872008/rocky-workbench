@@ -1,8 +1,10 @@
-# 工作台
+# Rocky Workbench
 
-<img src="workbench/web/icon.png" alt="工作台" width="96">
+<img src="workbench/web/icon.png" alt="Rocky Workbench" width="96">
 
-本机用的工作台。目前只有「仓库同步」：按清单把启用的仓库切到各自的目标分支，并且只做快进。页面和命令行读写同一份 SQLite 清单。
+本机用的工作台（仓库名 `rocky-workbench`）。目前只有「仓库同步」：按清单把启用的仓库切到各自的目标分支，并且只做快进。页面和命令行读写同一份 SQLite 清单。
+
+命令入口仍是 Python 包 `workbench`：`python3 -m workbench …`。
 
 清单里没有的目录不会被切换，也不会被拉取。同步只用 `fetch`、`checkout` 和 `merge --ff-only`。单条 `git` 超过 180 秒记为失败；`GIT_TERMINAL_PROMPT=0`，账号询问不会弹出。
 
@@ -84,7 +86,7 @@ python3 -m workbench --db /path/to/workbench.db status
 从别的目录运行时，直接写入口文件的路径即可，例如：
 
 ```bash
-python3 /path/to/my-workbench/workbench/__main__.py status
+python3 /path/to/rocky-workbench/workbench/__main__.py status
 ```
 
 清单的添加、改目标分支、启用、停用和移除都在页面上完成。移除只针对已停用的记录。命令行没有对应子命令。

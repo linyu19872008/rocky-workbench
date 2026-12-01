@@ -50,7 +50,7 @@ function openFromHash(menus) {
     if (link.dataset.id === menu.id) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
-  document.title = menu.label + " · 工作台";
+  document.title = menu.label + " · Rocky Workbench";
   showPage(menu);
 }
 

@@ -1,4 +1,4 @@
-"""工作台命令。在项目目录执行 python3 -m workbench。"""
+"""Rocky Workbench 命令。在项目目录执行 python3 -m workbench。"""
 
 from __future__ import annotations
 

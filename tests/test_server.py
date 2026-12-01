@@ -68,7 +68,7 @@ class ServerTest(unittest.TestCase):
 
         with urllib.request.urlopen(self.base + "/") as response:
             html = response.read().decode("utf-8")
-        self.assertIn("工作台", html)
+        self.assertIn("Rocky Workbench", html)
 
         with urllib.request.urlopen(self.base + "/api/repos") as response:
             catalog = json.load(response)
