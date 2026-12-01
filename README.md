@@ -1,5 +1,7 @@
 # Rocky Workbench
 
+[![CI](https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml/badge.svg)](https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml)
+
 <img src="workbench/web/icon.png" alt="Rocky Workbench" width="96">
 
 本机用的工作台（仓库名 `rocky-workbench`）。目前只有「仓库同步」：按清单把启用的仓库切到各自的目标分支，并且只做快进。页面和命令行读写同一份 SQLite 清单。
@@ -10,11 +12,11 @@
 
 ## 环境
 
-- Python 3，只用标准库
+- Python 3.10+，只用标准库
 - 本机已安装 `git`，远端名为 `origin`
 - 页面上的「选择目录」通过 macOS 的 `osascript` 打开文件夹窗口
 
-服务只接受 `127.0.0.1`、`localhost`、`::1`。
+服务只接受 `127.0.0.1`、`localhost`、`::1`。推到 `main` 或向 `main` 开 PR 时，GitHub Actions 会在 Python 3.10 / 3.11 / 3.12 上跑同一套 `unittest`。
 
 ## 第一次使用
 
