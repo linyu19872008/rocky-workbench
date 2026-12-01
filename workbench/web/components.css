@@ -1168,7 +1168,7 @@ body.has-selection .toasts { bottom: 76px; }
 
   .brand { padding: 0; gap: 8px; flex: none; }
   .brand-sub { display: none; }
-  .brand-mark { width: 24px; height: 24px; }
+  .brand-mark { width: 32px; height: 32px; }
 
   .nav {
     flex: 1;

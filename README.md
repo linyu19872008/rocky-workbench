@@ -1,5 +1,7 @@
 # 工作台
 
+<img src="workbench/web/icon.png" alt="工作台" width="96">
+
 本机用的工作台。目前只有「仓库同步」：按清单把启用的仓库切到各自的目标分支，并且只做快进。页面和命令行读写同一份 SQLite 清单。
 
 清单里没有的目录不会被切换，也不会被拉取。同步只用 `fetch`、`checkout` 和 `merge --ff-only`。单条 `git` 超过 180 秒记为失败；`GIT_TERMINAL_PROMPT=0`，账号询问不会弹出。
@@ -147,7 +149,7 @@ workbench/web/ui.js         界面原语：弹窗、气泡、菜单、提示、�
 workbench/web/shell.js      菜单、主题、数据文件、页面脚本加载
 workbench/web/pages/repos.js
                             仓库同步页
-workbench/web/favicon.svg   图标
+workbench/web/icon.png      图标
 tests/                      清单、并发、页面接口、快进安全
 ```
 
