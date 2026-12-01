@@ -135,7 +135,7 @@ class GitCommandTest(unittest.TestCase):
         command = run.call_args.args[0]
         env = run.call_args.args[1]
         self.assertNotIn("core.longpaths=true", command)
-        self.assertNotIn("GCM_INTERACTIVE", env)
+        self.assertIn("GIT_TERMINAL_PROMPT", env)
 
     def test_process_timeout_kills_the_tree(self):
         with self.assertRaises(subprocess.TimeoutExpired):
