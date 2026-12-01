@@ -7,9 +7,9 @@ import sys
 from pathlib import Path
 
 from workbench.repos.config_file import ConfigError, adopt_legacy_db, default_db_path
-from workbench.repos.store import ensure_ready, list_repos
 from workbench.repos.git import Outcome, status_one, sync_one
 from workbench.repos.service import DEFAULT_JOBS, KINDS, run_all, select_specs
+from workbench.repos.store import ensure_ready, list_repos
 
 
 def die(message: str, code: int = 2) -> None:

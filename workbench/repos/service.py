@@ -10,16 +10,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from workbench.repos.config_file import STAY, ConfigError, RepoSpec, check_repo_name
-from workbench.repos.store import (
-    add_directory,
-    add_repo,
-    ensure_ready,
-    list_directories,
-    list_repos,
-    remove_repo as delete_repo,
-    set_branch,
-    set_enabled,
-)
 from workbench.repos.git import (
     Outcome,
     current_branch,
@@ -29,6 +19,16 @@ from workbench.repos.git import (
     last_line,
     status_one,
     sync_one,
+)
+from workbench.repos.store import (
+    add_directory,
+    add_repo,
+    ensure_ready,
+    list_directories,
+    list_repos,
+    remove_repo as delete_repo,
+    set_branch,
+    set_enabled,
 )
 
 DEFAULT_JOBS = 6

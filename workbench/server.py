@@ -9,7 +9,6 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from workbench.registry import MENUS
 from workbench.repos.config_file import ConfigError, adopt_legacy_db, default_db_path
-from workbench.repos.store import Directory
 from workbench.repos.service import (
     OperationLock,
     available_repos,
@@ -20,13 +19,14 @@ from workbench.repos.service import (
     collect_sync,
     create_directory,
     create_repo,
-    pick_directory,
-    remove_repo,
     maintenance_payload,
     outcome_payload,
+    pick_directory,
+    remove_repo,
     spec_payload,
     summary_payload,
 )
+from workbench.repos.store import Directory
 
 WEB_ROOT = Path(__file__).resolve().parent / "web"
 OPERATIONS = OperationLock()
