@@ -6,6 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from workbench import __version__
 from workbench.repos.config_file import ConfigError, adopt_legacy_db, default_db_path
 from workbench.repos.git import Outcome, status_one, sync_one
 from workbench.repos.service import DEFAULT_JOBS, KINDS, run_all, select_specs
@@ -90,6 +91,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "Diverged local and remote histories stop sync — no auto-merge or worktree overwrite."
         ),
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("--db", type=Path, default=default_db_path(), help="Catalog database (default: data/workbench.db)")
     sub = parser.add_subparsers(dest="command", required=True)
 
