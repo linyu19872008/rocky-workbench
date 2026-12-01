@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-01
+
+### Added
+
+- Sync runs emit per-repository start, heartbeat, and duration events, so the UI
+  shows the current repository instead of a silent `0/N`.
+- A stalled-work warning appears after 15 seconds without repository progress.
+- The stop button now cancels the server operation and terminates its Git process
+  tree; sync start/finish/repo outcomes are logged with durations.
+
+### Fixed
+
+- Git never reads from the server's stdin; SSH runs with `BatchMode=yes`, and
+  HTTPS transfers abort after 30 seconds without progress.
+- Git timeouts now kill the full process tree on Windows and POSIX instead of
+  leaving child SSH/credential processes holding output pipes.
+- Ordinary Git calls time out after 60 seconds; fetches after 180 seconds.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added
@@ -94,7 +112,8 @@ All notable changes to this project are documented here. The format follows
   invariant checks, coverage reporting, and a required `ci-ok` gate.
 - `python3 -m workbench --version`.
 
-[Unreleased]: https://github.com/linyu19872008/rocky-workbench/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/linyu19872008/rocky-workbench/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.5.1
 [0.5.0]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.5.0
 [0.4.0]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.4.0
 [0.3.1]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.3.1
