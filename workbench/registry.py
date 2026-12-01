@@ -8,4 +8,9 @@ MENUS = (
         "label": "Repo sync",
         "href": "#/repos",
     },
+    {
+        "id": "doctor",
+        "label": "Doctor",
+        "href": "#/doctor",
+    },
 )

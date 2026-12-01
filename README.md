@@ -84,6 +84,7 @@ Run from the project root with `python3 -m workbench`, or use the installed `roc
 | `python3 -m workbench status --no-fetch` | No remote access; use local `origin` refs only |
 | `python3 -m workbench sync` | Check out the target branch and fast-forward to `origin/<target>` |
 | `python3 -m workbench serve` | Open the local UI |
+| `python3 -m workbench doctor` | Read-only environment and workspace check |
 | `python3 -m workbench --db /path/to/workbench.db status` | Use another catalog file |
 
 ```bash
@@ -103,6 +104,15 @@ From another directory:
 ```bash
 python3 /path/to/rocky-workbench/workbench/__main__.py status
 ```
+
+## Environment doctor
+
+`doctor` is a read-only check of the machine and the catalog: tools, required env keys (presence only), repositories, configured ports, disk space, certificates, and optional remote/gh checks. It never checks out, fetches, or writes the catalog.
+
+- Config: one `data/rocky-workbench.toml` file for the whole project; multiple catalog directories use `[[directory]]` sections.
+- CLI: `python3 -m workbench doctor`, plus `--json`, `--network`, and `--strict`.
+- UI: **Doctor** in the sidebar. It does not run on page entry; click **Start check** and results are cached locally.
+- Details: [environment-doctor-plan.md](https://github.com/linyu19872008/rocky-workbench/blob/main/docs/environment-doctor-plan.md).
 
 ## Sync rules & safety
 
@@ -179,6 +189,7 @@ python3 -m build
 | Selection, concurrency, UI payloads, folder picker | `workbench/repos/service.py` |
 | SQLite read/write | `workbench/repos/store.py` |
 | Schema migrations | `workbench/migrations/*.sql`, runner `workbench/repos/migrate.py` |
+| Environment doctor | `workbench/doctor/`, tests `tests/test_doctor_*.py` |
 | Validation, `stay`, default db / legacy move | `workbench/repos/config_file.py` |
 | CLI args, terminal output, exit codes | `workbench/cli.py` |
 | Sidebar menus | `workbench/registry.py` |

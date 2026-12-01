@@ -85,6 +85,7 @@ python3 -m workbench serve
 | `python3 -m workbench status --no-fetch` | 不访问远端，只用本地 `origin` 记录 |
 | `python3 -m workbench sync` | 切到目标分支并快进到 `origin/目标分支` |
 | `python3 -m workbench serve` | 打开本机页面 |
+| `python3 -m workbench doctor` | 只读检查环境与工作区 |
 | `python3 -m workbench --db /path/to/workbench.db status` | 指定清单文件 |
 
 ```bash
@@ -104,6 +105,15 @@ python3 -m workbench sync api-mall-v2 vue-manage
 ```bash
 python3 /path/to/rocky-workbench/workbench/__main__.py status
 ```
+
+## 环境体检
+
+`doctor` 是只读检查：工具链、必需环境变量（只查是否存在）、仓库状态、配置端口、磁盘空间、证书，以及可选的远端/gh 检查。它不会 checkout、fetch 或写入清单。
+
+- 配置：整个项目一份 `data/rocky-workbench.toml`；多个目录用 `[[directory]]` 段描述。
+- 命令行：`python3 -m workbench doctor`，支持 `--json`、`--network`、`--strict`。
+- 页面：侧栏 **环境体检**。进入页面不会自动检查；点“开始检查”，结果缓存在本机。
+- 详细方案：[environment-doctor-plan.md](https://github.com/linyu19872008/rocky-workbench/blob/main/docs/environment-doctor-plan.md)。
 
 ## 同步规则与安全
 
@@ -180,6 +190,7 @@ python3 -m build
 | 选仓、并发、页面载荷、选目录 | `workbench/repos/service.py` |
 | SQLite 读写 | `workbench/repos/store.py` |
 | Schema 迁移 | `workbench/migrations/*.sql`，执行器 `workbench/repos/migrate.py` |
+| 环境体检 | `workbench/doctor/`，测试 `tests/test_doctor_*.py` |
 | 校验、`stay`、默认 db / 旧文件迁移 | `workbench/repos/config_file.py` |
 | CLI 参数、终端输出、退出码 | `workbench/cli.py` |
 | 侧栏菜单 | `workbench/registry.py` |

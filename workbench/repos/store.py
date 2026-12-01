@@ -44,6 +44,41 @@ def list_repos(db_path: Path, *, enabled_only: bool = False) -> list[RepoSpec]:
     return [_spec(row) for row in rows]
 
 
+def _readonly_connection(db_path: Path) -> sqlite3.Connection:
+    if not db_path.is_file():
+        raise FileNotFoundError(db_path)
+    conn = sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def list_directories_readonly(db_path: Path) -> list[Directory]:
+    conn = _readonly_connection(db_path)
+    try:
+        rows = conn.execute("SELECT id, path FROM directories ORDER BY id").fetchall()
+    finally:
+        conn.close()
+    return [Directory(row["id"], row["path"]) for row in rows]
+
+
+def list_repos_readonly(db_path: Path) -> list[RepoSpec]:
+    conn = _readonly_connection(db_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT repos.id, repos.name, repos.branch, repos.enabled, repos.position,
+                   repos.directory_id, directories.path
+            FROM repos
+            JOIN directories ON directories.id = repos.directory_id
+            WHERE repos.enabled = 1
+            ORDER BY repos.position, repos.id
+            """
+        ).fetchall()
+    finally:
+        conn.close()
+    return [_spec(row) for row in rows]
+
+
 def add_directory(db_path: Path, path: str) -> Directory:
     resolved = _existing_dir(path)
     with _session(db_path) as conn:

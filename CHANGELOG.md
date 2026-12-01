@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
+### Added
+
+- Environment Doctor: read-only checks for tools, catalog directories, repositories,
+  environment-variable presence, configured ports, certificates, disk space, and
+  optional remote/gh reachability.
+- `rocky-workbench doctor` with `--json`, `--network`, `--strict`, and `--manifest`.
+- A Doctor sidebar page with exception-first filters, manual runs, local result
+  caching, stale/network-condition indicators, and compact pass/skip views.
+- One workspace manifest at `data/rocky-workbench.toml`; `[[directory]]` sections
+  describe multiple catalog directories.
+- Disk checks grouped per file system, showing free/total space and percentage.
+- Read-only catalog queries for Doctor so it never migrates or writes the catalog.
+
+### Fixed
+
+- Disk space is no longer reported once per directory; each file system appears once.
+
 ## [0.3.1] - 2026-12-01
 
 ### Fixed
@@ -55,7 +74,8 @@ All notable changes to this project are documented here. The format follows
   invariant checks, coverage reporting, and a required `ci-ok` gate.
 - `python3 -m workbench --version`.
 
-[Unreleased]: https://github.com/linyu19872008/rocky-workbench/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/linyu19872008/rocky-workbench/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.4.0
 [0.3.1]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.3.1
 [0.3.0]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.3.0
 [0.2.0]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.2.0
