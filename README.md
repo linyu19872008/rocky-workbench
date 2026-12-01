@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="workbench/web/icon.png" alt="Rocky Workbench" width="120">
+  <img src="https://raw.githubusercontent.com/linyu19872008/rocky-workbench/main/workbench/web/icon.png" alt="Rocky Workbench" width="120">
   <h1>Rocky Workbench</h1>
   <p>
     <a href="https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml"><img src="https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="https://pypi.org/project/rocky-workbench/"><img src="https://img.shields.io/pypi/v/rocky-workbench" alt="PyPI version"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+    <a href="https://github.com/linyu19872008/rocky-workbench/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   </p>
-  <p><strong>English</strong> | <a href="README.zh-CN.md">简体中文</a></p>
+  <p><strong>English</strong> | <a href="https://github.com/linyu19872008/rocky-workbench/blob/main/README.zh-CN.md">简体中文</a></p>
 </div>
 
 ## What it is
@@ -198,7 +198,7 @@ Entrypoint: `workbench/__main__.py` → `workbench.cli`. UI and CLI must keep th
 
 `docs/ux-overhaul-plan.md` is a historical UX write-up, not the current spec.
 
-When you change behavior described here, update **both** `README.md` and `README.zh-CN.md`. See also [CONTRIBUTING.md](CONTRIBUTING.md), [docs/release.md](docs/release.md), and [SECURITY.md](SECURITY.md).
+When you change behavior described here, update **both** `README.md` and `README.zh-CN.md`. See also [CONTRIBUTING.md](https://github.com/linyu19872008/rocky-workbench/blob/main/CONTRIBUTING.md), [docs/release.md](https://github.com/linyu19872008/rocky-workbench/blob/main/docs/release.md), and [SECURITY.md](https://github.com/linyu19872008/rocky-workbench/blob/main/SECURITY.md).
 
 ## Language
 
@@ -208,4 +208,4 @@ When you change behavior described here, update **both** `README.md` and `README
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE](LICENSE).
+This project is licensed under the MIT License. See [LICENSE](https://github.com/linyu19872008/rocky-workbench/blob/main/LICENSE).
