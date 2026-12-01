@@ -1,0 +1,51 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rocky-workbench"
+dynamic = ["version"]
+description = "Local repo workbench that switches to target branches and fast-forwards only"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {file = "LICENSE"}
+authors = [{name = "linyu19872008"}]
+keywords = ["git", "workbench", "repo", "cli", "local"]
+classifiers = [
+  "Environment :: Console",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Software Development :: Version Control :: Git",
+]
+dependencies = []
+
+[project.scripts]
+rocky-workbench = "workbench.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/linyu19872008/rocky-workbench"
+Changelog = "https://github.com/linyu19872008/rocky-workbench/blob/main/CHANGELOG.md"
+
+[tool.hatch.version]
+path = "workbench/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["workbench"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "workbench",
+  "tests",
+  "scripts",
+  "README.md",
+  "README.zh-CN.md",
+  "CHANGELOG.md",
+  "LICENSE",
+  "pyproject.toml",
+]

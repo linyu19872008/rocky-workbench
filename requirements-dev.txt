@@ -1,3 +1,4 @@
 # CI and local development tooling only. The application itself stays standard-library only.
+build==1.6.1
 coverage==7.18.0
 ruff==0.17.6

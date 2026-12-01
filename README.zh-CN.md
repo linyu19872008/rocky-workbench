@@ -33,6 +33,13 @@
 python3 -m workbench serve
 ```
 
+也可以安装后使用命令行入口：
+
+```bash
+python3 -m pip install .
+rocky-workbench serve
+```
+
 浏览器打开 http://127.0.0.1:8765/ （终端会打印实际地址）。换端口：`python3 -m workbench serve --port 8766`。按 Ctrl+C 停止。
 
 第一次清单是空的：
@@ -69,7 +76,7 @@ python3 -m workbench serve
 
 ## 命令行
 
-在本目录执行。`--db` 写在子命令前面，其余参数写在子命令后面。
+在本目录用 `python3 -m workbench`，或使用安装后的 `rocky-workbench` 入口。`--db` 写在子命令前面，其余参数写在子命令后面。
 
 | 命令 | 作用 |
 |---|---|
@@ -119,7 +126,15 @@ python3 /path/to/rocky-workbench/workbench/__main__.py status
 
 ## 清单与数据
 
-默认文件：`data/workbench.db`（已加入 `.gitignore`，含 `-wal` / `-shm`）。目录不存在会自动创建。每次打开数据库时，会自动应用 `sql/migrations/` 下尚未执行的迁移（只向前，没有单独的 `migrate` 子命令）。
+默认清单位置取决于运行方式：
+
+- 源码目录：`data/workbench.db`（已加入 `.gitignore`，含 `-wal` / `-shm`）
+- 安装后的包：平台用户数据目录
+  （macOS 为 `~/Library/Application Support/rocky-workbench/`，
+  Linux 为 `$XDG_DATA_HOME/rocky-workbench/` 或 `~/.local/share/rocky-workbench/`，
+  Windows 为 `%APPDATA%\rocky-workbench\`）
+
+可用 `--db` 或环境变量 `ROCKY_WORKBENCH_DB` 覆盖。目录不存在会自动创建。每次打开数据库时，会自动应用 `workbench/migrations/` 下尚未执行的迁移（只向前，没有单独的 `migrate` 子命令）。
 
 若根目录还留着旧的 `workbench.db`，且 `data/` 里还没有，启动时会移过去（不覆盖 `data/` 已有文件）。显式 `--db` 路径不会被移动。
 
@@ -129,7 +144,7 @@ python3 /path/to/rocky-workbench/workbench/__main__.py status
 | `repos` | 目录、仓库名、目标分支、是否启用、顺序；同一目录下仓库名唯一 |
 | `schema_migrations` | 已应用的迁移版本（由迁移器维护） |
 
-改表结构请新增编号文件，例如 `sql/migrations/002_….sql`。不要改已经发布过的迁移文件。
+改表结构请新增编号文件，例如 `workbench/migrations/002_….sql`。不要改已经发布过的迁移文件。
 
 仓库路径是「目录 / 仓库名」。加入时该路径必须已存在且含 `.git`。
 
@@ -147,10 +162,12 @@ python3 /path/to/rocky-workbench/workbench/__main__.py status
 
 ## 开发与维护
 
-推到 `main` 或向 `main` 开 PR 时，GitHub Actions 会在 Ubuntu 上跑 Python 3.11–3.14、在 macOS 上跑 3.13，并执行 lint 与仓库一致性检查。
+推到 `main` 或向 `main` 开 PR 时，GitHub Actions 会在 Ubuntu 上跑 Python 3.11–3.14、在 macOS 上跑 3.13，并执行 lint、仓库一致性检查和 wheel 安装冒烟测试。
 
 ```bash
 python3 -m unittest discover -s tests
+python3 -m pip install -r requirements-dev.txt
+python3 -m build
 ```
 
 **改什么去哪**
@@ -161,7 +178,7 @@ python3 -m unittest discover -s tests
 | HTTP 路由、静态资源、事件流 | `workbench/server.py` |
 | 选仓、并发、页面载荷、选目录 | `workbench/repos/service.py` |
 | SQLite 读写 | `workbench/repos/store.py` |
-| Schema 迁移 | `sql/migrations/*.sql`，执行器 `workbench/repos/migrate.py` |
+| Schema 迁移 | `workbench/migrations/*.sql`，执行器 `workbench/repos/migrate.py` |
 | 校验、`stay`、默认 db / 旧文件迁移 | `workbench/repos/config_file.py` |
 | CLI 参数、终端输出、退出码 | `workbench/cli.py` |
 | 侧栏菜单 | `workbench/registry.py` |
@@ -181,7 +198,7 @@ python3 -m unittest discover -s tests
 
 `docs/ux-overhaul-plan.md` 是历史 UX 方案记录，不是现行规范。
 
-行为说明有变更时，请同时更新 [README.md](README.md) 与本文。另见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [SECURITY.md](SECURITY.md)。
+行为说明有变更时，请同时更新 [README.md](README.md) 与本文。另见 [CONTRIBUTING.md](CONTRIBUTING.md)、[docs/release.md](docs/release.md) 与 [SECURITY.md](SECURITY.md)。
 
 ## 语言
 

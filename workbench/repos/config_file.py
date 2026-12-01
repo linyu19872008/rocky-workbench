@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 STAY = "stay"
+APP_DIR = "rocky-workbench"
+DB_ENV = "ROCKY_WORKBENCH_DB"
 
 
 class ConfigError(Exception):
@@ -40,14 +43,42 @@ def project_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
+def source_checkout() -> Path | None:
+    """Return the checkout root when running from a source tree, otherwise None."""
+    root = project_root()
+    if (root / "pyproject.toml").is_file() and (root / "workbench").is_dir():
+        return root
+    return None
+
+
+def user_data_dir() -> Path:
+    if sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    elif os.name == "nt":
+        base = Path(os.environ.get("APPDATA", str(Path.home())))
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local" / "share")))
+    return base / APP_DIR
+
+
 def default_db_path() -> Path:
-    return project_root() / "data" / "workbench.db"
+    override = os.environ.get(DB_ENV)
+    if override:
+        return Path(override).expanduser()
+    checkout = source_checkout()
+    if checkout is not None:
+        return checkout / "data" / "workbench.db"
+    return user_data_dir() / "workbench.db"
 
 
 def adopt_legacy_db(db_path: Path, *, root: Path | None = None) -> None:
-    """After default catalog moved to data/, relocate the old root-level file without overwriting."""
-    root = project_root() if root is None else root
-    default = root / "data" / "workbench.db"
+    """Move a catalog from the pre-data/ layout into the default location without overwriting."""
+    if root is None:
+        default = default_db_path()
+        legacy_root = project_root()
+    else:
+        default = root / "data" / "workbench.db"
+        legacy_root = root
     try:
         chosen = db_path.expanduser().resolve()
         target = default.resolve()
@@ -55,12 +86,12 @@ def adopt_legacy_db(db_path: Path, *, root: Path | None = None) -> None:
         return
     if chosen != target:
         return
-    legacy = root / "workbench.db"
+    legacy = legacy_root / "workbench.db"
     if default.exists() or not legacy.is_file():
         return
     default.parent.mkdir(parents=True, exist_ok=True)
     for name in ("workbench.db", "workbench.db-wal", "workbench.db-shm"):
-        source = root / name
+        source = legacy_root / name
         if source.exists():
             source.rename(default.parent / name)
 

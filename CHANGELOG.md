@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+### Added
+
+- Wheel and sdist packaging with a `rocky-workbench` console entry point.
+- Installed runs use the platform user data directory; `ROCKY_WORKBENCH_DB` overrides it.
+- Wheel install smoke test in CI and a tag-driven release workflow.
+
+### Changed
+
+- Migrations moved from `sql/migrations/` to `workbench/migrations/` and now ship inside the package.
+- The default catalog is `data/workbench.db` in a source checkout and a per-user data file when installed.
+
 ## [0.1.0] - 2026-12-01
 
 ### Added
@@ -19,5 +32,6 @@ All notable changes to this project are documented here. The format follows
   invariant checks, coverage reporting, and a required `ci-ok` gate.
 - `python3 -m workbench --version`.
 
-[Unreleased]: https://github.com/linyu19872008/rocky-workbench/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/linyu19872008/rocky-workbench/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.2.0
 [0.1.0]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.1.0

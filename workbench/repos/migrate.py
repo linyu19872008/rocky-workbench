@@ -1,4 +1,4 @@
-"""Apply numbered SQL migrations from sql/migrations/."""
+"""Apply numbered SQL migrations shipped inside the package."""
 
 from __future__ import annotations
 
@@ -7,13 +7,16 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
-from workbench.repos.config_file import ConfigError, project_root
+from workbench.repos.config_file import ConfigError
 
 _MIGRATION_NAME = re.compile(r"^(\d+)_(.+)\.sql$", re.IGNORECASE)
 
 
 def migrations_dir(*, root: Path | None = None) -> Path:
-    return (project_root() if root is None else root) / "sql" / "migrations"
+    """Return the packaged migration directory, or ``root/migrations`` for tests."""
+    if root is not None:
+        return Path(root) / "migrations"
+    return Path(__file__).resolve().parents[1] / "migrations"
 
 
 def apply_migrations(conn: sqlite3.Connection, *, root: Path | None = None) -> None:
