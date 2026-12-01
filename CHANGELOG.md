@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
+### Added
+
+- Native Windows 10/11 x64 support: the folder picker uses the Windows system
+  dialog via PowerShell, with typed paths as the always-available fallback.
+- Windows CI on Python 3.13, including Git line-ending/long-path configuration.
+- Case-insensitive catalog checks for Windows directories and repository names.
+- Doctor adapts to Windows: drive-based disk grouping, current-interpreter Python
+  detection, readable-directory scanning, and platform-neutral env guidance.
+
+### Changed
+
+- Git subprocesses use explicit UTF-8 decoding and enable `core.quotepath=false`;
+  Windows runs also enable `core.longpaths=true` and disable interactive
+  credential prompts.
+- CLI output replaces unencodable characters instead of failing on legacy
+  Windows consoles.
+- README, SECURITY, and PyPI classifiers declare Windows support.
+
 ## [0.4.0] - 2026-12-01
 
 ### Added
@@ -74,7 +94,8 @@ All notable changes to this project are documented here. The format follows
   invariant checks, coverage reporting, and a required `ci-ok` gate.
 - `python3 -m workbench --version`.
 
-[Unreleased]: https://github.com/linyu19872008/rocky-workbench/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/linyu19872008/rocky-workbench/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.5.0
 [0.4.0]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.4.0
 [0.3.1]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.3.1
 [0.3.0]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.3.0
