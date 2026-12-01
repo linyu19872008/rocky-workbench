@@ -1,8 +1,10 @@
-# Rocky Workbench
-
-[![CI](https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml/badge.svg)](https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml)
-
-<img src="workbench/web/icon.png" alt="Rocky Workbench" width="96">
+<div align="center">
+  <img src="workbench/web/icon.png" alt="Rocky Workbench" width="120">
+  <h1>Rocky Workbench</h1>
+  <p>
+    <a href="https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml"><img src="https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  </p>
+</div>
 
 本机用的工作台（仓库名 `rocky-workbench`）。目前只有「仓库同步」：按清单把启用的仓库切到各自的目标分支，并且只做快进。页面和命令行读写同一份 SQLite 清单。
 
