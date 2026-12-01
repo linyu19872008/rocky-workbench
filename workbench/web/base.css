@@ -1,0 +1,279 @@
+/* 基础：重置、排版、应用外壳、侧栏。 */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  height: 100%;
+  min-height: 100vh;
+  background: var(--canvas);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-14);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+a {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: fixed;
+  top: -48px;
+  left: 12px;
+  z-index: 300;
+  padding: 8px 12px;
+  border-radius: var(--r-2);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-2);
+  font-size: var(--fs-13);
+  text-decoration: none;
+  transition: top var(--dur-1) var(--ease-out);
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+.icon-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: inline-block;
+  vertical-align: -3px;
+}
+
+/* ---------- 外壳 ---------- */
+
+.app {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 12px;
+  height: 100vh;
+  min-height: 100vh;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.side {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: calc(100vh - 24px);
+  min-height: 0;
+  padding: 14px 10px 10px;
+  background: var(--sidebar);
+  border-radius: var(--r-4);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 8px 18px;
+}
+
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  color: var(--accent);
+  border-radius: 8px;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.brand-name {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.brand-sub {
+  font-size: var(--fs-11);
+  color: var(--text-3);
+  line-height: 1.4;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--r-2);
+  color: var(--text-2);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+
+.nav-item .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+}
+
+.nav-item:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.nav-item[aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.nav-item[aria-current="page"] .icon {
+  color: var(--accent);
+}
+
+.side-foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.side-error {
+  padding: 8px 10px;
+  font-size: var(--fs-12);
+  color: var(--danger);
+}
+
+.main {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-error {
+  max-width: 420px;
+  margin: 80px auto;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-4);
+  background: var(--panel);
+  text-align: center;
+}
+
+.app-error h1 {
+  font-size: var(--fs-20);
+  margin-bottom: 8px;
+}
+
+.app-error p {
+  color: var(--text-2);
+  font-size: var(--fs-13);
+}
+
+.missing {
+  margin: 64px auto;
+  max-width: 420px;
+  padding: 24px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-4);
+  color: var(--text-2);
+  text-align: center;
+}
+
+@media (min-width: 900px) {
+  html,
+  body {
+    overflow: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

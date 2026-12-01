@@ -1,0 +1,375 @@
+"""本机工作台。只监听 127.0.0.1，页面和接口都从这里提供。"""
+
+from __future__ import annotations
+
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+from workbench.registry import MENUS
+from workbench.repos.config_file import ConfigError, adopt_legacy_db, default_db_path
+from workbench.repos.store import Directory
+from workbench.repos.service import (
+    OperationLock,
+    available_repos,
+    branch_choices,
+    change_branch,
+    change_enabled,
+    collect_status,
+    collect_sync,
+    create_directory,
+    create_repo,
+    pick_directory,
+    remove_repo,
+    maintenance_payload,
+    outcome_payload,
+    spec_payload,
+    summary_payload,
+)
+
+WEB_ROOT = Path(__file__).resolve().parent / "web"
+OPERATIONS = OperationLock()
+
+MIME = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".svg": "image/svg+xml",
+}
+
+
+class WorkbenchHandler(BaseHTTPRequestHandler):
+    db_path = default_db_path()
+
+    def do_GET(self) -> None:
+        path, query = self._split()
+        if path == "/api/menus":
+            self._json({"configPath": str(self.db_path), "menus": list(MENUS)})
+            return
+        if path == "/api/repos":
+            self._read_repos()
+            return
+        if path.startswith("/api/directories/") and path.endswith("/available"):
+            directory_id = self._directory_id(path[len("/api/directories/") : -len("/available")])
+            if directory_id is None:
+                return
+            self._available(directory_id)
+            return
+        marker = "/repos/"
+        if path.startswith("/api/directories/") and marker in path and path.endswith("/branches"):
+            head, name = path[len("/api/directories/") : -len("/branches")].split(marker, 1)
+            directory_id = self._directory_id(head)
+            if directory_id is None:
+                return
+            self._branches(directory_id, unquote(name))
+            return
+        if path == "/api/repos/status":
+            fetch = query.get("fetch", ["1"])[0] != "0"
+            names = query.get("name", [])
+            self._stream(lambda send: self._run_status(send, names, fetch))
+            return
+        self._static(path)
+
+    def do_POST(self) -> None:
+        path, _query = self._split()
+        try:
+            body = self._body()
+        except ValueError as exc:
+            self._json({"message": str(exc)}, status=400)
+            return
+        if path == "/api/repos/sync":
+            names = body.get("names") or []
+            if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+                self._json({"message": "names 需要是仓库名列表"}, status=400)
+                return
+            self._stream(lambda send: self._run_sync(send, names))
+            return
+        if path == "/api/directories/pick":
+            self._pick_directory()
+            return
+        if path == "/api/directories":
+            directory = body.get("path")
+            if not isinstance(directory, str):
+                self._json({"message": "需要目录路径"}, status=400)
+                return
+            self._mutate(lambda: create_directory(self.db_path, directory))
+            return
+        if path == "/api/repos":
+            directory_id = body.get("directoryId")
+            name = body.get("name")
+            branch = body.get("branch")
+            enabled = body.get("enabled", True)
+            if not isinstance(directory_id, int) or not isinstance(name, str) or not isinstance(branch, str):
+                self._json({"message": "需要目录、项目和目标分支"}, status=400)
+                return
+            if not isinstance(enabled, bool):
+                self._json({"message": "enabled 需要是布尔值"}, status=400)
+                return
+            self._mutate(lambda: create_repo(self.db_path, directory_id, name, branch, enabled))
+            return
+        self._json({"message": "没有这个接口"}, status=404)
+
+    def do_PATCH(self) -> None:
+        path, _query = self._split()
+        prefix = "/api/repos/"
+        if not path.startswith(prefix) or path == "/api/repos/status":
+            self._json({"message": "没有这个接口"}, status=404)
+            return
+        repo_id = self._repo_id(unquote(path[len(prefix) :]))
+        if repo_id is None:
+            return
+        try:
+            body = self._body()
+        except ValueError as exc:
+            self._json({"message": str(exc)}, status=400)
+            return
+        if "branch" not in body and "enabled" not in body:
+            self._json({"message": "需要 branch 或 enabled"}, status=400)
+            return
+        branch = body.get("branch")
+        enabled = body.get("enabled")
+        if branch is not None and not isinstance(branch, str):
+            self._json({"message": "branch 需要是字符串"}, status=400)
+            return
+        if enabled is not None and not isinstance(enabled, bool):
+            self._json({"message": "enabled 需要是布尔值"}, status=400)
+            return
+        if not OPERATIONS.acquire():
+            self._json({"message": "正在查看或同步，请等这一轮结束再改清单"}, status=409)
+            return
+        try:
+            spec = None
+            if isinstance(branch, str):
+                spec = change_branch(self.db_path, repo_id, branch)
+            if isinstance(enabled, bool):
+                spec = change_enabled(self.db_path, repo_id, enabled)
+            if spec is None:
+                raise ConfigError("没有要改的内容")
+            if spec.enabled and isinstance(branch, str):
+                rows = collect_status(self.db_path, [spec.name], fetch=False, jobs=1)
+                payload = outcome_payload(rows[0]) if rows else spec_payload(spec)
+                self._json({"row": payload})
+            else:
+                self._json({"configPath": str(self.db_path), **maintenance_payload(self.db_path)})
+        except ConfigError as exc:
+            self._json({"message": str(exc)}, status=400)
+            return
+        finally:
+            OPERATIONS.release()
+
+    def do_DELETE(self) -> None:
+        path, _query = self._split()
+        prefix = "/api/repos/"
+        if not path.startswith(prefix) or path == "/api/repos/status":
+            self._json({"message": "没有这个接口"}, status=404)
+            return
+        repo_id = self._repo_id(unquote(path[len(prefix) :]))
+        if repo_id is None:
+            return
+        self._mutate(lambda: remove_repo(self.db_path, repo_id))
+
+    def _run_status(self, send, names: list[str], fetch: bool) -> None:
+        if not OPERATIONS.acquire():
+            send({"type": "error", "message": "正在查看或同步，请等这一轮结束"})
+            return
+        try:
+            results = collect_status(
+                self.db_path,
+                names,
+                fetch=fetch,
+                on_result=lambda outcome: send({"type": "row", "row": outcome_payload(outcome)}),
+            )
+            send({"type": "done", "summary": summary_payload(results)})
+        except ConfigError as exc:
+            send({"type": "error", "message": str(exc)})
+        except Exception as exc:
+            send({"type": "error", "message": str(exc)})
+        finally:
+            OPERATIONS.release()
+
+    def _run_sync(self, send, names: list[str]) -> None:
+        if not OPERATIONS.acquire():
+            send({"type": "error", "message": "正在查看或同步，请等这一轮结束"})
+            return
+        try:
+            results = collect_sync(
+                self.db_path,
+                names,
+                on_result=lambda outcome: send({"type": "row", "row": outcome_payload(outcome)}),
+            )
+            send({"type": "done", "summary": summary_payload(results)})
+        except ConfigError as exc:
+            send({"type": "error", "message": str(exc)})
+        except Exception as exc:
+            send({"type": "error", "message": str(exc)})
+        finally:
+            OPERATIONS.release()
+
+    def _pick_directory(self) -> None:
+        try:
+            directory = pick_directory(self.db_path)
+        except ConfigError as exc:
+            status = 409 if str(exc) == "正在选择目录" else 400
+            self._json({"message": str(exc)}, status=status)
+            return
+        if directory is None:
+            self._json({"cancelled": True})
+            return
+        try:
+            payload = maintenance_payload(self.db_path)
+        except ConfigError as exc:
+            self._json({"message": str(exc)}, status=400)
+            return
+        payload["directoryId"] = directory.id
+        self._json({"configPath": str(self.db_path), **payload})
+
+    def _mutate(self, editor) -> None:
+        if not OPERATIONS.acquire():
+            self._json({"message": "正在查看或同步，请等这一轮结束再改清单"}, status=409)
+            return
+        try:
+            result = editor()
+            payload = maintenance_payload(self.db_path)
+        except ConfigError as exc:
+            self._json({"message": str(exc)}, status=400)
+            return
+        else:
+            if isinstance(result, Directory):
+                payload["directoryId"] = result.id
+            self._json({"configPath": str(self.db_path), **payload})
+        finally:
+            OPERATIONS.release()
+
+    def _directory_id(self, text: str) -> int | None:
+        if not text.isdigit():
+            self._json({"message": "目录不合法"}, status=400)
+            return None
+        return int(text)
+
+    def _repo_id(self, text: str) -> int | None:
+        if not text.isdigit():
+            self._json({"message": "仓库不合法"}, status=400)
+            return None
+        return int(text)
+
+    def _available(self, directory_id: int) -> None:
+        try:
+            payload = available_repos(self.db_path, directory_id)
+        except ConfigError as exc:
+            self._json({"message": str(exc)}, status=400)
+            return
+        self._json(payload)
+
+    def _branches(self, directory_id: int, repo: str) -> None:
+        if not repo or "/" in repo:
+            self._json({"message": "仓库名不合法"}, status=400)
+            return
+        try:
+            payload = branch_choices(self.db_path, directory_id, repo)
+        except ConfigError as exc:
+            self._json({"message": str(exc)}, status=400)
+            return
+        self._json(payload)
+
+    def _read_repos(self) -> None:
+        try:
+            payload = maintenance_payload(self.db_path)
+        except ConfigError as exc:
+            self._json({"message": str(exc)}, status=400)
+            return
+        except OSError as exc:
+            self._json({"message": str(exc)}, status=400)
+            return
+        self._json({"configPath": str(self.db_path), **payload})
+
+    def _split(self) -> tuple[str, dict[str, list[str]]]:
+        parsed = urlparse(self.path)
+        return parsed.path, parse_qs(parsed.query)
+
+    def _body(self) -> dict:
+        length = int(self.headers.get("Content-Length", "0"))
+        if length > 1_000_000:
+            raise ValueError("请求太大")
+        raw = self.rfile.read(length) if length else b""
+        if not raw:
+            return {}
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ValueError("请求不是 JSON") from exc
+        if not isinstance(data, dict):
+            raise ValueError("请求需要是 JSON 对象")
+        return data
+
+    def _json(self, payload: dict, status: int = 200) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _stream(self, produce) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.end_headers()
+
+        def send(payload: dict) -> None:
+            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.wfile.write(b"data: " + data + b"\n\n")
+            self.wfile.flush()
+
+        try:
+            produce(send)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+
+    def _static(self, path: str) -> None:
+        relative = "index.html" if path in {"", "/"} else path.lstrip("/")
+        candidate = (WEB_ROOT / relative).resolve()
+        try:
+            candidate.relative_to(WEB_ROOT.resolve())
+        except ValueError:
+            self.send_error(404)
+            return
+        if not candidate.is_file():
+            self.send_error(404)
+            return
+        content = candidate.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", MIME.get(candidate.suffix, "application/octet-stream"))
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(content)
+
+    def log_message(self, fmt: str, *args) -> None:
+        print(f"[workbench] {self.address_string()} {fmt % args}", flush=True)
+
+
+def serve(host: str, port: int, db_path: Path) -> None:
+    adopt_legacy_db(db_path)
+    if host not in {"127.0.0.1", "localhost", "::1"}:
+        raise SystemExit("工作台只监听本机地址")
+    WorkbenchHandler.db_path = db_path.resolve()
+    try:
+        server = ThreadingHTTPServer((host, port), WorkbenchHandler)
+    except OSError as exc:
+        raise SystemExit(f"无法在 {host}:{port} 启动：{exc}") from exc
+    url = f"http://{host}:{port}/"
+    print(f"工作台已打开 {url}", flush=True)
+    print("按 Ctrl+C 停止", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\n已停止", flush=True)
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    serve("127.0.0.1", 8765, default_db_path())

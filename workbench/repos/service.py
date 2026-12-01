@@ -1,0 +1,321 @@
+"""给命令行和页面共用的状态、同步和改分支。"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+from workbench.repos.config_file import STAY, ConfigError, RepoSpec, check_repo_name
+from workbench.repos.store import (
+    add_directory,
+    add_repo,
+    ensure_ready,
+    list_directories,
+    list_repos,
+    remove_repo as delete_repo,
+    set_branch,
+    set_enabled,
+)
+from workbench.repos.git import (
+    Outcome,
+    current_branch,
+    git,
+    invalid_repo,
+    is_git_repo,
+    last_line,
+    status_one,
+    sync_one,
+)
+
+DEFAULT_JOBS = 6
+
+KINDS = (
+    ("uptodate", "已是最新"),
+    ("updated", "已更新"),
+    ("switched", "已切换"),
+    ("skipped", "已跳过"),
+    ("missing", "无此分支"),
+    ("failed", "失败"),
+)
+
+
+def select_specs(specs: list[RepoSpec], names: list[str]) -> list[RepoSpec]:
+    if not names:
+        return list(specs)
+    by_repo: dict[str, list[RepoSpec]] = {}
+    for spec in specs:
+        by_repo.setdefault(spec.name, []).append(spec)
+    chosen: list[RepoSpec] = []
+    seen: set[int] = set()
+    for name in names:
+        matched = by_repo.get(name)
+        if not matched:
+            raise ConfigError(f"清单里没有 {name}")
+        if len(matched) > 1:
+            raise ConfigError(f"{name} 出现在多个目录里")
+        spec = matched[0]
+        if spec.id not in seen:
+            seen.add(spec.id)
+            chosen.append(spec)
+    return chosen
+
+
+def run_all(
+    specs: list[RepoSpec],
+    jobs: int,
+    worker: Callable[[RepoSpec], Outcome],
+    on_result: Callable[[Outcome], None] | None = None,
+) -> list[Outcome]:
+    results: list[Outcome] = []
+    pool = ThreadPoolExecutor(max_workers=max(1, jobs))
+    futures = {pool.submit(worker, spec): spec for spec in specs}
+    try:
+        for future in as_completed(futures):
+            spec = futures[future]
+            try:
+                outcome = future.result()
+            except subprocess.TimeoutExpired:
+                outcome = invalid_repo(spec, "超时")
+            except Exception as exc:
+                outcome = invalid_repo(spec, str(exc))
+            results.append(outcome)
+            if on_result is not None:
+                on_result(outcome)
+    except BaseException:
+        for future in futures:
+            future.cancel()
+        pool.shutdown(wait=False, cancel_futures=True)
+        raise
+    else:
+        pool.shutdown(wait=True)
+    return results
+
+
+def collect_status(
+    db_path: Path,
+    names: list[str],
+    *,
+    fetch: bool,
+    jobs: int = DEFAULT_JOBS,
+    on_result: Callable[[Outcome], None] | None = None,
+) -> list[Outcome]:
+    ensure_ready(db_path)
+    specs = select_specs(list_repos(db_path, enabled_only=True), names)
+    return run_all(specs, jobs, lambda spec: status_one(spec, fetch=fetch), on_result)
+
+
+def collect_sync(
+    db_path: Path,
+    names: list[str],
+    *,
+    jobs: int = DEFAULT_JOBS,
+    on_result: Callable[[Outcome], None] | None = None,
+) -> list[Outcome]:
+    ensure_ready(db_path)
+    specs = select_specs(list_repos(db_path, enabled_only=True), names)
+    return run_all(specs, jobs, sync_one, on_result)
+
+
+def change_branch(db_path: Path, repo_id: int, branch: str) -> RepoSpec:
+    return set_branch(db_path, repo_id, branch)
+
+
+def change_enabled(db_path: Path, repo_id: int, enabled: bool) -> RepoSpec:
+    return set_enabled(db_path, repo_id, enabled)
+
+
+def remove_repo(db_path: Path, repo_id: int) -> None:
+    delete_repo(db_path, repo_id)
+
+
+def create_directory(db_path: Path, path: str):
+    return add_directory(db_path, path)
+
+
+class FolderCancelled(Exception):
+    pass
+
+
+_FOLDER_PICK = threading.Lock()
+_FOLDER_PROMPT = "选择代码所在的目录"
+
+
+def folder_script(default: str | None = None) -> str:
+    script = f'POSIX path of (choose folder with prompt "{_FOLDER_PROMPT}"'
+    if default and os.path.isdir(default):
+        script += f' default location POSIX file "{_apple_string(default)}"'
+    return script + ")"
+
+
+def choose_folder(default: str | None = None, runner: Callable | None = None) -> str:
+    run = runner or subprocess.run
+    result = run(["osascript", "-e", folder_script(default)], capture_output=True, text=True)
+    if result.returncode != 0:
+        error = (result.stderr or "").strip()
+        if "User canceled" in error or "-128" in error:
+            raise FolderCancelled()
+        raise ConfigError(error or "无法打开文件夹窗口")
+    path = (result.stdout or "").strip()
+    if path.endswith("/") and path != "/":
+        path = path[:-1]
+    if not path:
+        raise ConfigError("没有选到目录")
+    return path
+
+
+def pick_directory(db_path: Path, chooser: Callable[[str | None], str] | None = None):
+    """打开系统文件夹窗口。取消时返回 None，不写清单。"""
+    if not _FOLDER_PICK.acquire(blocking=False):
+        raise ConfigError("正在选择目录")
+    choose = chooser or choose_folder
+    try:
+        directories = list_directories(db_path)
+        default = directories[-1].path if directories else None
+        try:
+            chosen = choose(default)
+        except FolderCancelled:
+            return None
+    finally:
+        _FOLDER_PICK.release()
+    return add_directory(db_path, chosen)
+
+
+def _apple_string(value: str) -> str:
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def create_repo(db_path: Path, directory_id: int, name: str, branch: str, enabled: bool) -> RepoSpec:
+    return add_repo(db_path, directory_id, name, branch, enabled)
+
+
+def outcome_payload(outcome: Outcome) -> dict:
+    detail = outcome.detail
+    switching = outcome.will_switch and outcome.kind in {"info", "failed"}
+    payload = spec_payload(outcome.spec)
+    payload.update(
+        {
+            "current": outcome.current,
+            "target": "保持当前" if outcome.spec.keeps_current else outcome.target,
+            "detail": detail,
+            "kind": outcome.kind,
+            "switching": switching,
+            "dirty": outcome.will_skip,
+            "behind": "落后" in detail,
+            "failed": outcome.kind in {"failed", "missing"},
+        }
+    )
+    return payload
+
+
+def maintenance_payload(db_path: Path) -> dict:
+    ensure_ready(db_path)
+    directories = list_directories(db_path)
+    specs = list_repos(db_path)
+    return {
+        "directories": [{"id": item.id, "path": item.path} for item in directories],
+        "paused": [spec_payload(spec) for spec in specs if not spec.enabled],
+        "repos": [spec_payload(spec) for spec in specs if spec.enabled],
+    }
+
+
+def spec_payload(spec: RepoSpec) -> dict:
+    return {
+        "id": spec.id,
+        "name": spec.name,
+        "directoryId": spec.directory_id,
+        "directory": spec.root,
+        "order": spec.order,
+        "branch": spec.branch,
+        "current": "",
+        "target": "保持当前" if spec.keeps_current else spec.branch,
+        "detail": "未刷新",
+        "kind": "pending",
+        "switching": False,
+        "dirty": False,
+        "behind": False,
+        "failed": False,
+    }
+
+
+def available_repos(db_path: Path, directory_id: int) -> dict:
+    """这个目录里还没写入清单的 git 仓库。"""
+    ensure_ready(db_path)
+    directories = {item.id: item for item in list_directories(db_path)}
+    directory = directories.get(directory_id)
+    if directory is None:
+        raise ConfigError("没有这个目录")
+    taken = {spec.name for spec in list_repos(db_path) if spec.directory_id == directory_id}
+    repos = []
+    if os.path.isdir(directory.path):
+        for name in sorted(os.listdir(directory.path), key=str.lower):
+            if name.startswith(".") or name in taken:
+                continue
+            if not is_git_repo(os.path.join(directory.path, name)):
+                continue
+            repos.append({"name": name})
+    return {"directoryId": directory_id, "repos": repos}
+
+
+def branch_choices(db_path: Path, directory_id: int, repo: str) -> dict:
+    """本地和已有的 origin 分支，不访问远端。"""
+    name = check_repo_name(repo)
+    ensure_ready(db_path)
+    directories = {item.id: item for item in list_directories(db_path)}
+    directory = directories.get(directory_id)
+    if directory is None:
+        raise ConfigError("没有这个目录")
+    path = os.path.join(directory.path, name)
+    if not is_git_repo(path):
+        raise ConfigError(f"找不到仓库 {name}")
+    result = git(path, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes/origin")
+    if result.returncode != 0:
+        raise ConfigError(last_line(result.stderr) or "无法读取分支")
+    branches: list[str] = []
+    seen: set[str] = set()
+    for line in result.stdout.splitlines():
+        branch = line.strip()
+        if not branch or branch == "origin" or branch.endswith("/HEAD"):
+            continue
+        if branch.startswith("origin/"):
+            branch = branch[len("origin/") :]
+        if not branch or branch in seen or branch == STAY:
+            continue
+        seen.add(branch)
+        branches.append(branch)
+    branches.sort(key=str.lower)
+    try:
+        current = current_branch(path)
+    except RuntimeError:
+        current = ""
+    return {"name": name, "current": current, "branches": branches}
+
+
+def summary_payload(results: list[Outcome]) -> dict:
+    counts = {kind: 0 for kind, _label in KINDS}
+    for outcome in results:
+        if outcome.kind in counts:
+            counts[outcome.kind] += 1
+    return {
+        "total": len(results),
+        "switching": sum(1 for outcome in results if outcome.will_switch and outcome.kind == "info"),
+        "skipped": sum(1 for outcome in results if outcome.will_skip),
+        "failed": sum(1 for outcome in results if outcome.kind in {"failed", "missing"}),
+        "kinds": counts,
+    }
+
+
+class OperationLock:
+    """同时只跑一次查看或同步，避免两批 git 命令叠在同一仓库上。"""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+
+    def acquire(self) -> bool:
+        return self._lock.acquire(blocking=False)
+
+    def release(self) -> None:
+        self._lock.release()

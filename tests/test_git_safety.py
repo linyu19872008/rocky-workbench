@@ -1,0 +1,107 @@
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from workbench.repos.config_file import RepoSpec
+from workbench.repos.git import sync_one
+
+
+def run(args):
+    env = os.environ.copy()
+    env["GIT_AUTHOR_NAME"] = "Test"
+    env["GIT_AUTHOR_EMAIL"] = "test@example.com"
+    env["GIT_COMMITTER_NAME"] = "Test"
+    env["GIT_COMMITTER_EMAIL"] = "test@example.com"
+    result = subprocess.run(args, env=env, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise AssertionError(f"{args}\n{result.stderr}")
+    return result
+
+
+def commit(repo: Path, message: str):
+    (repo / "a.txt").write_text(message + "\n", encoding="utf-8")
+    run(["git", "-C", str(repo), "add", "a.txt"])
+    run(["git", "-C", str(repo), "commit", "-m", message])
+
+
+def branch_of(repo: Path) -> str:
+    return subprocess.check_output(["git", "-C", str(repo), "rev-parse", "--abbrev-ref", "HEAD"], text=True).strip()
+
+
+def spec(root: Path, name: str, branch: str | None, order: int = 0) -> RepoSpec:
+    return RepoSpec(name, str(root), branch or "prod_21", True, order)
+
+
+class GitSafetyTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        seed = self.tmp / "seed"
+        origin = self.tmp / "origin.git"
+        run(["git", "init", "-b", "prod_21", str(seed)])
+        commit(seed, "base")
+        run(["git", "init", "--bare", "-b", "prod_21", str(origin)])
+        run(["git", "-C", str(seed), "remote", "add", "origin", str(origin)])
+        run(["git", "-C", str(seed), "push", "-u", "origin", "prod_21"])
+        run(["git", "-C", str(seed), "checkout", "-b", "test_21"])
+        commit(seed, "test-v1")
+        run(["git", "-C", str(seed), "push", "-u", "origin", "test_21"])
+        run(["git", "-C", str(seed), "checkout", "prod_21"])
+
+        def clone(name: str) -> Path:
+            dest = self.tmp / name
+            run(["git", "clone", "-b", "prod_21", str(origin), str(dest)])
+            return dest
+
+        self.behind = clone("behind")
+        self.dirty = clone("dirty")
+        (self.dirty / "a.txt").write_text("local edit\n", encoding="utf-8")
+        self.split = clone("split")
+        run(["git", "-C", str(self.split), "checkout", "--track", "origin/test_21"])
+        commit(self.split, "split-local")
+        run(["git", "-C", str(self.split), "checkout", "prod_21"])
+
+        commit(seed, "prod-more")
+        run(["git", "-C", str(seed), "push", "origin", "prod_21"])
+        run(["git", "-C", str(seed), "checkout", "test_21"])
+        commit(seed, "test-v2")
+        run(["git", "-C", str(seed), "push", "origin", "test_21"])
+
+    def test_fast_forward_updates_clean_repo(self):
+        outcome = sync_one(spec(self.tmp, "behind", None))
+        self.assertEqual(outcome.kind, "updated")
+        self.assertEqual((self.behind / "a.txt").read_text(encoding="utf-8"), "prod-more\n")
+        self.assertEqual(branch_of(self.behind), "prod_21")
+
+    def test_already_current_repo_reports_up_to_date(self):
+        first = sync_one(spec(self.tmp, "behind", None))
+        self.assertEqual(first.kind, "updated")
+        second = sync_one(spec(self.tmp, "behind", None))
+        self.assertEqual(second.kind, "uptodate")
+        self.assertEqual(second.detail, "已是最新")
+
+    def test_dirty_worktree_is_left_untouched(self):
+        outcome = sync_one(spec(self.tmp, "dirty", None))
+        self.assertEqual(outcome.kind, "skipped")
+        self.assertIn("本地改动", outcome.detail)
+        self.assertEqual((self.dirty / "a.txt").read_text(encoding="utf-8"), "local edit\n")
+        self.assertEqual(branch_of(self.dirty), "prod_21")
+
+    def test_diverged_target_branch_is_not_checked_out(self):
+        before = branch_of(self.split)
+        outcome = sync_one(spec(self.tmp, "split", "test_21"))
+        self.assertEqual(outcome.kind, "failed")
+        self.assertIn("没有切换", outcome.detail)
+        self.assertEqual(branch_of(self.split), before)
+        self.assertEqual((self.split / "a.txt").read_text(encoding="utf-8"), "base\n")
+
+
+if __name__ == "__main__":
+    unittest.main()
