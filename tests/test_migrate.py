@@ -1,4 +1,3 @@
-import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -9,6 +8,7 @@ import sys
 
 sys.path.insert(0, str(ROOT))
 
+from tests.support import remove_tree
 from workbench.repos.config_file import ConfigError
 from workbench.repos.migrate import apply_migrations, migrations_dir
 from workbench.repos.store import ensure_ready, list_repos
@@ -17,7 +17,7 @@ from workbench.repos.store import ensure_ready, list_repos
 class MigrateTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp)
+        self.addCleanup(remove_tree, self.tmp)
         self.db = self.tmp / "workbench.db"
 
     def test_fresh_db_applies_baseline(self):

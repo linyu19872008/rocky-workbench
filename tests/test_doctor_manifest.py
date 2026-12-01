@@ -1,4 +1,4 @@
-import shutil
+import json
 import sys
 import tempfile
 import unittest
@@ -7,13 +7,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from tests.support import remove_tree
 from workbench.doctor.manifest import load_manifest
+
+
+def toml_path(path: Path) -> str:
+    return json.dumps(str(path))
 
 
 class DoctorManifestTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp)
+        self.addCleanup(remove_tree, self.tmp)
         self.manifest = self.tmp / "rocky-workbench.toml"
 
     def write(self, text: str) -> Path:
@@ -39,7 +44,7 @@ warn_free_gb = 2
 network = true
 
 [[directory]]
-path = "{first}"
+path = {toml_path(first)}
 required_env = ["DATABASE_URL"]
 optional_env = ["SENTRY_DSN"]
 
@@ -54,7 +59,7 @@ path = "cert.pem"
 warn_days = 7
 
 [[directory]]
-path = "{second}"
+path = {toml_path(second)}
 required_env = []
 '''
         )
@@ -82,10 +87,10 @@ required_env = []
 required_tools = []
 
 [[directory]]
-path = "{directory}"
+path = {toml_path(directory)}
 
 [[directory]]
-path = "{directory}"
+path = {toml_path(directory)}
 '''
         )
         loaded = load_manifest(self.manifest)
@@ -100,7 +105,7 @@ path = "{directory}"
 required_tools = []
 
 [[directory]]
-path = "{directory}"
+path = {toml_path(directory)}
 
 [[directory.certificates]]
 path = "../outside.pem"

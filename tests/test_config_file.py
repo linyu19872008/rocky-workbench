@@ -1,5 +1,4 @@
 import os
-import shutil
 import sqlite3
 import subprocess
 import sys
@@ -10,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from tests.support import remove_tree
 from workbench.repos.config_file import ConfigError, adopt_legacy_db, default_db_path
 from workbench.repos.store import add_directory, add_repo, ensure_ready, list_directories, list_repos, remove_repo
 
@@ -37,7 +37,7 @@ def git_init(path: Path) -> None:
 class CatalogStoreTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp)
+        self.addCleanup(remove_tree, self.tmp)
         self.db = self.tmp / "workbench.db"
         self.user_db = default_db_path()
         self.user_db_before = self.user_db.read_bytes() if self.user_db.exists() else None
@@ -173,7 +173,7 @@ class CatalogStoreTest(unittest.TestCase):
 class LegacyCatalogMoveTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.root)
+        self.addCleanup(remove_tree, self.root)
 
     def test_legacy_file_moves_into_data_with_sidecars(self):
         legacy = self.root / "workbench.db"

@@ -1,5 +1,4 @@
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import workbench.repos.git as git_module
+from tests.support import remove_tree
 from workbench.repos.config_file import RepoSpec
 from workbench.repos.git import sync_one
 
@@ -44,7 +44,7 @@ def spec(root: Path, name: str, branch: str | None, order: int = 0) -> RepoSpec:
 class GitSafetyTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp)
+        self.addCleanup(remove_tree, self.tmp)
         seed = self.tmp / "seed"
         origin = self.tmp / "origin.git"
         run(["git", "init", "-b", "prod_21", str(seed)])

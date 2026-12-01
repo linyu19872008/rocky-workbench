@@ -1,6 +1,5 @@
 import json
 import os
-import shutil
 import sqlite3
 import subprocess
 import sys
@@ -17,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 from http.server import ThreadingHTTPServer
 
 import workbench.server as server_module
+from tests.support import remove_tree
 from workbench.repos.store import add_directory, add_repo
 from workbench.server import WorkbenchHandler
 
@@ -24,7 +24,7 @@ from workbench.server import WorkbenchHandler
 class ServerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.addCleanup(remove_tree, self.tmp)
         self.db = self.tmp / "workbench.db"
         root = self.tmp / "code"
         root.mkdir()

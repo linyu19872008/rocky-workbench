@@ -1,5 +1,4 @@
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import workbench.repos.service as service_module
+from tests.support import remove_tree
 from workbench.repos.config_file import ConfigError, RepoSpec
 from workbench.repos.git import Outcome
 from workbench.repos.service import (
@@ -54,7 +54,7 @@ class RunAllTest(unittest.TestCase):
 class AvailableReposTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp)
+        self.addCleanup(remove_tree, self.tmp)
         self.root = self.tmp / "code"
         self.root.mkdir()
         self._git(self.root / "alpha")
@@ -112,7 +112,7 @@ class AvailableReposTest(unittest.TestCase):
 class FolderPickTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp)
+        self.addCleanup(remove_tree, self.tmp)
 
     @unittest.skipUnless(sys.platform == "darwin", "AppleScript folder picker")
     def test_script_starts_in_an_existing_directory(self):
