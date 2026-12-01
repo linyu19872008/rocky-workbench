@@ -7,3 +7,6 @@ workbench.db-shm
 data/
 .cursor/
 .codegraph/
+.coverage
+htmlcov/
+.ruff_cache/

@@ -4,16 +4,24 @@ Thanks for helping improve Rocky Workbench. Chinese documentation: [README.zh-CN
 
 ## Development setup
 
-- Python 3.10+
+- Python 3.11+
 - Local `git`
-- No third-party Python packages (stdlib only)
+- No third-party Python packages at runtime (stdlib only); CI tooling is pinned in `requirements-dev.txt`
 
 ```bash
 python3 -m unittest discover -s tests
 python3 -m workbench serve
 ```
 
-CI runs the same tests on Python 3.10 / 3.11 / 3.12 for pushes and PRs to `main`.
+Optional local parity with CI:
+
+```bash
+python3 -m pip install -r requirements-dev.txt
+ruff check .
+python3 scripts/ci_checks.py
+```
+
+CI runs the suite on Python 3.11–3.14 (Ubuntu) and 3.13 (macOS), plus lint and repository checks, for pushes and PRs to `main`. The `ci-ok` job is the single required check.
 
 ## Before you open a PR
 
