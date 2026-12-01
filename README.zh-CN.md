@@ -132,7 +132,7 @@ python3 /path/to/rocky-workbench/workbench/__main__.py status
 
 - `stay`：保持当前检出分支，只做快进；分离头指针会失败
 - 快进成功后，若本地分支还没有上游，设为 `origin/目标分支`
-- 单条 `git` 超过 180 秒记为失败；`GIT_TERMINAL_PROMPT=0`，不会弹出账号询问
+- 普通 `git` 60 秒超时，fetch 180 秒。Git 非交互运行（`GIT_TERMINAL_PROMPT=0`、SSH `BatchMode=yes`），同步会发送开始/心跳事件，并支持取消。
 
 `sync` 汇总分组：已是最新、已更新、已切换、已跳过、无此分支、失败。
 

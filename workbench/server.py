@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from workbench.registry import MENUS
 from workbench.repos.config_file import ConfigError, adopt_legacy_db, default_db_path
+from workbench.repos.git import CancelToken
 from workbench.repos.service import (
     OperationLock,
     available_repos,
@@ -88,6 +91,10 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             body = self._body()
         except ValueError as exc:
             self._json({"message": str(exc)}, status=400)
+            return
+        if path == "/api/repos/sync/cancel":
+            cancelled = OPERATIONS.cancel_current()
+            self._json({"cancelled": cancelled}, status=200 if cancelled else 409)
             return
         if path == "/api/repos/sync":
             names = body.get("names") or []
@@ -181,23 +188,19 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         self._mutate(lambda: remove_repo(self.db_path, repo_id))
 
     def _run_status(self, send, names: list[str], fetch: bool) -> None:
-        if not OPERATIONS.acquire():
-            send({"type": "error", "message": "Status or sync in progress; wait for it to finish"})
-            return
-        try:
-            results = collect_status(
+        self._run_streamed(
+            send,
+            "check",
+            names,
+            lambda on_start, on_result, cancel: collect_status(
                 self.db_path,
                 names,
                 fetch=fetch,
-                on_result=lambda outcome: send({"type": "row", "row": outcome_payload(outcome)}),
-            )
-            send({"type": "done", "summary": summary_payload(results)})
-        except ConfigError as exc:
-            send({"type": "error", "message": str(exc)})
-        except Exception as exc:
-            send({"type": "error", "message": str(exc)})
-        finally:
-            OPERATIONS.release()
+                on_result=on_result,
+                on_start=on_start,
+                cancel=cancel,
+            ),
+        )
 
     def _run_doctor(self, send, network: bool) -> None:
         from workbench.doctor.manifest import default_manifest_path
@@ -228,21 +231,103 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             send({"type": "error", "message": str(exc)})
 
     def _run_sync(self, send, names: list[str]) -> None:
+        self._run_streamed(
+            send,
+            "sync",
+            names,
+            lambda on_start, on_result, cancel: collect_sync(
+                self.db_path,
+                names,
+                on_result=on_result,
+                on_start=on_start,
+                cancel=cancel,
+            ),
+        )
+
+    def _run_streamed(self, send, verb: str, names: list[str], runner) -> None:
         if not OPERATIONS.acquire():
             send({"type": "error", "message": "Status or sync in progress; wait for it to finish"})
             return
-        try:
-            results = collect_sync(
-                self.db_path,
-                names,
-                on_result=lambda outcome: send({"type": "row", "row": outcome_payload(outcome)}),
+        token = CancelToken()
+        OPERATIONS.set_current(token)
+        started_at = time.monotonic()
+        active: set[str] = set()
+        starts: dict[str, float] = {}
+        state = threading.Lock()
+        stop = threading.Event()
+
+        def emit(payload: dict) -> bool:
+            try:
+                send(payload)
+                return True
+            except (BrokenPipeError, ConnectionResetError):
+                token.cancel()
+                stop.set()
+                return False
+
+        def on_start(spec) -> None:
+            with state:
+                active.add(spec.name)
+                starts[spec.name] = time.monotonic()
+            print(f"[{verb}] start {spec.name}", flush=True)
+            if not emit({"type": "repo_start", "name": spec.name, "phase": verb, "at": int(time.time() * 1000)}):
+                raise ConnectionResetError("client disconnected")
+
+        def on_result(outcome) -> None:
+            with state:
+                active.discard(outcome.spec.name)
+                started = starts.pop(outcome.spec.name, time.monotonic())
+            duration_ms = int((time.monotonic() - started) * 1000)
+            print(f"[{verb}] done {outcome.spec.name} {outcome.kind} {duration_ms}ms", flush=True)
+            emit(
+                {
+                    "type": "row",
+                    "row": outcome_payload(outcome),
+                    "durationMs": duration_ms,
+                }
             )
-            send({"type": "done", "summary": summary_payload(results)})
+
+        def heartbeat() -> None:
+            while not stop.wait(2):
+                with state:
+                    running = sorted(active)
+                elapsed_ms = int((time.monotonic() - started_at) * 1000)
+                if not emit(
+                    {
+                        "type": "heartbeat",
+                        "elapsedMs": elapsed_ms,
+                        "running": running,
+                        "at": int(time.time() * 1000),
+                    }
+                ):
+                    return
+
+        emit(
+            {
+                "type": "start",
+                "verb": verb,
+                "total": len(names),
+                "names": list(names),
+                "startedAt": int(time.time() * 1000),
+            }
+        )
+        print(f"[{verb}] start total={len(names)}", flush=True)
+        beat = threading.Thread(target=heartbeat, name=f"workbench-{verb}-heartbeat", daemon=True)
+        beat.start()
+        try:
+            results = runner(on_start, on_result, token)
+            emit({"type": "done", "summary": summary_payload(results)})
+            print(f"[{verb}] finished in {int((time.monotonic() - started_at) * 1000)}ms", flush=True)
         except ConfigError as exc:
-            send({"type": "error", "message": str(exc)})
+            print(f"[{verb}] failed: {exc}", flush=True)
+            emit({"type": "error", "message": str(exc)})
         except Exception as exc:
-            send({"type": "error", "message": str(exc)})
+            print(f"[{verb}] failed: {exc}", flush=True)
+            emit({"type": "error", "message": str(exc)})
         finally:
+            stop.set()
+            beat.join(timeout=2)
+            OPERATIONS.clear_current(token)
             OPERATIONS.release()
 
     def _pick_directory(self) -> None:
@@ -357,10 +442,13 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self.end_headers()
 
+        write_lock = threading.Lock()
+
         def send(payload: dict) -> None:
             data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-            self.wfile.write(b"data: " + data + b"\n\n")
-            self.wfile.flush()
+            with write_lock:
+                self.wfile.write(b"data: " + data + b"\n\n")
+                self.wfile.flush()
 
         try:
             produce(send)

@@ -131,7 +131,7 @@ Other rules:
 
 - `stay`: keep the current checkout; fast-forward only; detached HEAD fails
 - After a successful fast-forward, if the local branch has no upstream, set it to `origin/<target>`
-- A single `git` call timing out past 180s counts as failed; `GIT_TERMINAL_PROMPT=0` so credentials are never prompted interactively
+- Ordinary `git` calls time out after 60s; fetches after 180s. Git runs non-interactively (`GIT_TERMINAL_PROMPT=0`, SSH `BatchMode=yes`), and sync emits start/heartbeat events plus a cancelable operation.
 
 `sync` summary buckets: up to date, updated, switched, skipped, missing branch, failed.
 
