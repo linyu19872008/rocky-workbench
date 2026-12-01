@@ -19,8 +19,9 @@ CI runs the same tests on Python 3.10 / 3.11 / 3.12 for pushes and PRs to `main`
 
 1. Keep the project dependency-free unless there is a strong reason and discussion first.
 2. UI and CLI must keep the **same sync semantics** (`workbench/repos/git.py`). Add or update tests under `tests/`, especially `tests/test_git_safety.py` for checkout / skip / fast-forward behavior.
-3. If user-facing behavior or docs change, update **both** [README.md](README.md) and [README.zh-CN.md](README.zh-CN.md).
-4. Prefer small, focused PRs with a clear description of the problem and the fix.
+3. Schema changes go in a **new** numbered file under `sql/migrations/` (for example `002_add_….sql`). Do not edit migrations that already shipped. Startup applies pending files automatically via `workbench/repos/migrate.py`.
+4. If user-facing behavior or docs change, update **both** [README.md](README.md) and [README.zh-CN.md](README.zh-CN.md).
+5. Prefer small, focused PRs with a clear description of the problem and the fix.
 
 ## Where to look
 

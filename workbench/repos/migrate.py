@@ -1,0 +1,83 @@
+"""Apply numbered SQL migrations from sql/migrations/."""
+
+from __future__ import annotations
+
+import re
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+
+from workbench.repos.config_file import ConfigError, project_root
+
+_MIGRATION_NAME = re.compile(r"^(\d+)_(.+)\.sql$", re.IGNORECASE)
+
+
+def migrations_dir(*, root: Path | None = None) -> Path:
+    return (project_root() if root is None else root) / "sql" / "migrations"
+
+
+def apply_migrations(conn: sqlite3.Connection, *, root: Path | None = None) -> None:
+    """Apply pending *.sql files in order. Forward-only; no downgrade."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+            version INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            applied_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.commit()
+
+    applied = {int(row[0]) for row in conn.execute("SELECT version FROM schema_migrations")}
+    pending = _pending_migrations(migrations_dir(root=root), applied)
+    for version, name, path in pending:
+        sql = path.read_text(encoding="utf-8")
+        try:
+            conn.execute("BEGIN")
+            for statement in _statements(sql):
+                conn.execute(statement)
+            conn.execute(
+                "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                (version, name, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")),
+            )
+            conn.commit()
+        except Exception as exc:
+            conn.rollback()
+            raise ConfigError(f"数据库迁移失败（{name}）: {exc}") from exc
+
+
+def _pending_migrations(directory: Path, applied: set[int]) -> list[tuple[int, str, Path]]:
+    if not directory.is_dir():
+        raise ConfigError(f"找不到迁移目录: {directory}")
+    items: list[tuple[int, str, Path]] = []
+    seen: set[int] = set()
+    for path in sorted(directory.glob("*.sql")):
+        match = _MIGRATION_NAME.match(path.name)
+        if match is None:
+            raise ConfigError(f"迁移文件名不合法: {path.name}（需要 NNN_name.sql）")
+        version = int(match.group(1))
+        if version in seen:
+            raise ConfigError(f"迁移版本号重复: {version}")
+        seen.add(version)
+        if version not in applied:
+            items.append((version, path.name, path))
+    items.sort(key=lambda item: item[0])
+    return items
+
+
+def _statements(sql: str) -> list[str]:
+    """Split a migration file into executable statements (no procedure bodies expected)."""
+    lines: list[str] = []
+    for line in sql.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("--"):
+            continue
+        lines.append(line)
+    cleaned = "\n".join(lines)
+    parts = []
+    for chunk in cleaned.split(";"):
+        statement = chunk.strip()
+        if statement:
+            parts.append(statement)
+    return parts

@@ -118,7 +118,7 @@ python3 /path/to/rocky-workbench/workbench/__main__.py status
 
 ## 清单与数据
 
-默认文件：`data/workbench.db`（已加入 `.gitignore`，含 `-wal` / `-shm`）。目录不存在会自动创建，第一次读写时建表。
+默认文件：`data/workbench.db`（已加入 `.gitignore`，含 `-wal` / `-shm`）。目录不存在会自动创建。每次打开数据库时，会自动应用 `sql/migrations/` 下尚未执行的迁移（只向前，没有单独的 `migrate` 子命令）。
 
 若根目录还留着旧的 `workbench.db`，且 `data/` 里还没有，启动时会移过去（不覆盖 `data/` 已有文件）。显式 `--db` 路径不会被移动。
 
@@ -126,6 +126,9 @@ python3 /path/to/rocky-workbench/workbench/__main__.py status
 |---|---|
 | `directories` | 代码所在目录，路径唯一 |
 | `repos` | 目录、仓库名、目标分支、是否启用、顺序；同一目录下仓库名唯一 |
+| `schema_migrations` | 已应用的迁移版本（由迁移器维护） |
+
+改表结构请新增编号文件，例如 `sql/migrations/002_….sql`。不要改已经发布过的迁移文件。
 
 仓库路径是「目录 / 仓库名」。加入时该路径必须已存在且含 `.git`。
 
@@ -156,7 +159,8 @@ python3 -m unittest discover -s tests
 | 跳过 / 切换 / 快进语义 | `workbench/repos/git.py`，并补 `tests/test_git_safety.py` |
 | HTTP 路由、静态资源、事件流 | `workbench/server.py` |
 | 选仓、并发、页面载荷、选目录 | `workbench/repos/service.py` |
-| SQLite 读写与建表 | `workbench/repos/store.py` |
+| SQLite 读写 | `workbench/repos/store.py` |
+| Schema 迁移 | `sql/migrations/*.sql`，执行器 `workbench/repos/migrate.py` |
 | 校验、`stay`、默认 db / 旧文件迁移 | `workbench/repos/config_file.py` |
 | CLI 参数、终端输出、退出码 | `workbench/cli.py` |
 | 侧栏菜单 | `workbench/registry.py` |

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from workbench.repos.config_file import ConfigError, RepoSpec, check_branch_name, check_repo_name
+from workbench.repos.migrate import apply_migrations
 
 
 @dataclass(frozen=True)
@@ -144,28 +145,7 @@ def _connect(path: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
-    conn.execute("DROP TABLE IF EXISTS meta")
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS directories (
-            id INTEGER PRIMARY KEY,
-            path TEXT NOT NULL UNIQUE
-        )
-        """
-    )
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS repos (
-            id INTEGER PRIMARY KEY,
-            directory_id INTEGER NOT NULL REFERENCES directories(id),
-            name TEXT NOT NULL,
-            branch TEXT NOT NULL,
-            enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
-            position INTEGER NOT NULL,
-            UNIQUE (directory_id, name)
-        )
-        """
-    )
+    apply_migrations(conn)
     return conn
 
 

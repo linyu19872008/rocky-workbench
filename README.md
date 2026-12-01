@@ -118,7 +118,7 @@ Other rules:
 
 ## Catalog & data
 
-Default file: `data/workbench.db` (gitignored, including `-wal` / `-shm`). The directory is created as needed; tables are created on first use.
+Default file: `data/workbench.db` (gitignored, including `-wal` / `-shm`). The directory is created as needed. On every open, pending schema migrations under `sql/migrations/` are applied automatically (forward-only; there is no separate `migrate` command).
 
 If a legacy `workbench.db` still sits at the repo root and `data/` has none, startup moves it (never overwrites an existing `data/` file). An explicit `--db` path is never moved.
 
@@ -126,6 +126,9 @@ If a legacy `workbench.db` still sits at the repo root and `data/` has none, sta
 |---|---|
 | `directories` | Code roots; path unique |
 | `repos` | Directory, repo name, target branch, enabled, order; repo name unique per directory |
+| `schema_migrations` | Applied migration versions (managed by the migrator) |
+
+Schema changes belong in new numbered files such as `sql/migrations/002_….sql`. Do not edit migration files that have already shipped.
 
 Repo path is `directory / name`. On add, that path must exist and contain `.git`.
 
@@ -156,7 +159,8 @@ python3 -m unittest discover -s tests
 | Skip / checkout / fast-forward semantics | `workbench/repos/git.py`, plus `tests/test_git_safety.py` |
 | HTTP routes, static files, event streams | `workbench/server.py` |
 | Selection, concurrency, UI payloads, folder picker | `workbench/repos/service.py` |
-| SQLite read/write and schema | `workbench/repos/store.py` |
+| SQLite read/write | `workbench/repos/store.py` |
+| Schema migrations | `sql/migrations/*.sql`, runner `workbench/repos/migrate.py` |
 | Validation, `stay`, default db / legacy move | `workbench/repos/config_file.py` |
 | CLI args, terminal output, exit codes | `workbench/cli.py` |
 | Sidebar menus | `workbench/registry.py` |

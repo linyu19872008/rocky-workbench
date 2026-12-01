@@ -46,7 +46,7 @@ class CatalogStoreTest(unittest.TestCase):
         after = self.user_db.read_bytes() if self.user_db.exists() else None
         self.assertEqual(after, self.user_db_before)
 
-    def test_ready_drops_meta_and_keeps_repos(self):
+    def test_ready_migrates_legacy_catalog_and_drops_meta(self):
         conn = sqlite3.connect(self.db)
         conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         conn.execute("INSERT INTO meta (key, value) VALUES ('yaml_imported', '1')")
@@ -73,8 +73,11 @@ class CatalogStoreTest(unittest.TestCase):
         ensure_ready(self.db)
         conn = sqlite3.connect(self.db)
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        versions = [row[0] for row in conn.execute("SELECT version FROM schema_migrations ORDER BY version")]
         conn.close()
         self.assertNotIn("meta", tables)
+        self.assertIn("schema_migrations", tables)
+        self.assertEqual(versions, [1])
         self.assertEqual([spec.name for spec in list_repos(self.db)], ["alpha"])
 
     def test_duplicate_project_is_rejected(self):
