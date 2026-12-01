@@ -23,7 +23,7 @@
 
 **环境**
 
-- Python 3.10+，只用标准库
+- Python 3.11+，只用标准库
 - 本机已安装 `git`，远端名为 `origin`
 - 「选择目录…」依赖 macOS 的 `osascript`（也可手填路径）
 
@@ -147,7 +147,7 @@ python3 /path/to/rocky-workbench/workbench/__main__.py status
 
 ## 开发与维护
 
-推到 `main` 或向 `main` 开 PR 时，GitHub Actions 在 Python 3.10 / 3.11 / 3.12 上跑同一套测试。
+推到 `main` 或向 `main` 开 PR 时，GitHub Actions 会在 Ubuntu 上跑 Python 3.11–3.14、在 macOS 上跑 3.13，并执行 lint 与仓库一致性检查。
 
 ```bash
 python3 -m unittest discover -s tests

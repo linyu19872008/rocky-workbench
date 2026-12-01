@@ -22,7 +22,7 @@ A local workbench that checks out each enabled repo to its target branch and **f
 
 **Requirements**
 
-- Python 3.10+, standard library only
+- Python 3.11+, standard library only
 - `git` installed locally; remote name `origin`
 - **Choose folder…** uses macOS `osascript` (you can also type a path)
 
@@ -146,7 +146,7 @@ Primarily for `sync` (`status` returns 0 when the catalog is valid; a temporaril
 
 ## Development
 
-Pushes and PRs to `main` run the same tests on Python 3.10 / 3.11 / 3.12 via GitHub Actions.
+Pushes and PRs to `main` run the suite on Python 3.11–3.14 (Ubuntu) and 3.13 (macOS), plus lint and repository checks via GitHub Actions.
 
 ```bash
 python3 -m unittest discover -s tests

@@ -104,8 +104,6 @@ window.workbenchLocales = {
     "kind.failed": "Failed",
     "kind.pending": "Not checked",
     "kind.info": "Info",
-    "common.cancel": "Cancel",
-    "common.close": "Close",
     "repos.add_dir_first": "Add a directory first.",
     "repos.add_directory_btn": "Add directory",
     "repos.add_directory_option": "Add directory…",
@@ -328,8 +326,6 @@ window.workbenchLocales = {
     "kind.pending": "未检查",
     "kind.info": "信息",
 
-    "common.cancel": "取消",
-    "common.close": "关闭",
     "repos.add_dir_first": "先添加一个目录。",
     "repos.add_directory_btn": "添加目录",
     "repos.add_directory_option": "添加目录…",

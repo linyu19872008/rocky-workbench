@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from workbench.repos.config_file import ConfigError, project_root
@@ -39,7 +39,7 @@ def apply_migrations(conn: sqlite3.Connection, *, root: Path | None = None) -> N
                 conn.execute(statement)
             conn.execute(
                 "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
-                (version, name, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")),
+                (version, name, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")),
             )
             conn.commit()
         except Exception as exc:
