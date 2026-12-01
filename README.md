@@ -4,170 +4,174 @@
   <p>
     <a href="https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml"><img src="https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   </p>
+  <p><strong>English</strong> | <a href="README.zh-CN.md">简体中文</a></p>
 </div>
 
-## 这是什么
+## What it is
 
-本机工作台：按清单把启用的仓库切到各自的目标分支，并且**只做快进**。页面和命令行读写同一份 SQLite 清单。
+A local workbench that checks out each enabled repo to its target branch and **fast-forwards only**. The UI and CLI share one SQLite catalog.
 
-- 能做：按目录管理仓库、检查落后、快进同步、停用/移除清单记录（不删磁盘仓库）
-- 不做：force push、自动合并分叉、碰清单外的目录、覆盖脏工作区
-- 服务只监听本机（`127.0.0.1` / `localhost` / `::1`）
-- 仓库名是 `rocky-workbench`；命令入口仍是 Python 包：`python3 -m workbench …`
+- **Does:** manage repos by directory, check whether they are behind, fast-forward sync, pause or remove catalog rows (never deletes on-disk repos)
+- **Does not:** force-push, auto-merge diverged histories, touch repos outside the catalog, overwrite dirty worktrees
+- The server listens on localhost only (`127.0.0.1` / `localhost` / `::1`)
+- Repository name: `rocky-workbench`. Python package entrypoint: `python3 -m workbench …`
+- **UI and CLI messages are currently Chinese.** This README uses English labels with the on-screen Chinese in parentheses where it helps match the UI.
 
-## 快速开始
+## Quick start
 
-**环境**
+**Requirements**
 
-- Python 3.10+，只用标准库
-- 本机已安装 `git`，远端名为 `origin`
-- 「选择目录…」依赖 macOS 的 `osascript`（也可手填路径）
+- Python 3.10+, standard library only
+- `git` installed locally; remote name `origin`
+- **Choose folder…**（选择目录…） uses macOS `osascript` (you can also type a path)
 
-在本目录执行：
+From the project root:
 
 ```bash
 python3 -m workbench serve
 ```
 
-浏览器打开 http://127.0.0.1:8765/ （终端会打印实际地址）。换端口：`python3 -m workbench serve --port 8766`。按 Ctrl+C 停止。
+Open http://127.0.0.1:8765/ (the terminal prints the real URL). Another port: `python3 -m workbench serve --port 8766`. Stop with Ctrl+C.
 
-第一次清单是空的：
+On first launch the catalog is empty:
 
-1. 点「新增」，选择代码目录（系统文件夹窗口或手填路径）。
-2. 勾选要管的仓库，设目标分支（「保持当前」或「指定分支」），决定是否启用，再点「添加仓库」。
-3. 点「检查更新」。默认只看本地已有的 `origin/*`；需要连远端时，在旁边下拉里选「同时拉取远端」。
+1. Click **Add**（新增） and pick a code directory (system folder dialog or typed path).
+2. Select repos, set the target branch (**Keep current**（保持当前） or **Specific branch**（指定分支）), choose enabled or not, then **Add repos**（添加仓库）.
+3. Click **Check for updates**（检查更新）. By default it only reads local `origin/*`. To talk to the remote, open the adjacent menu and choose **Also fetch remote**（同时拉取远端）.
 
-目标分支候选项来自本地分支和已有的 `origin/*`（不访问远端），也可手写。「保持当前」会把目标写成 `stay`。
+Target-branch suggestions come from local branches and existing `origin/*` (no network). You can type a name. **Keep current** stores the target as `stay`.
 
-## 页面怎么用
+## Using the UI
 
-侧栏目前只有「仓库同步」。左下角：主题（跟随系统 / 浅色 / 深色）、数据文件路径。
+The sidebar currently has one item: **Repo sync**（仓库同步）. Bottom-left: theme (system / light / dark) and the data-file path.
 
-**模型**：页顶按目录分标签，一次只显示一个目录。检查、同步、筛选、勾选都只作用于**当前目录**。标题下一行是该目录概况（仓库数、已对齐、需处理、上次检查时间）。
+**Model:** directory tabs at the top; only one directory is active. Check, sync, filters, and selection apply to the **current directory** only. Under the title: counts for repos, aligned, needs attention, and last check time.
 
-| 操作 | 范围 |
+| Action | Scope |
 |---|---|
-| 检查更新 | 当前目录已启用的仓库；默认只读本地，下拉可选「同时拉取远端」 |
-| 「同步 N 个」 | 当前目录需处理的仓库（失败 / 有改动 / 将切换 / 落后 / 未检查） |
-| 「同步所选 N 个」 | 勾选的仓库 |
-| 行内「检查 / 同步 / 重试」 | 这一行 |
-| 搜索与状态筛选 | 只改显示和勾选范围，不改检查/同步的作用范围 |
+| **Check for updates**（检查更新） | Enabled repos in the current directory; local-only by default; menu can **Also fetch remote**（同时拉取远端） |
+| **Sync N**（同步 N 个） | Repos in the current directory that need work (failed / dirty / will switch / behind / unchecked) |
+| **Sync selected N**（同步所选 N 个） | Checked rows |
+| Row **Check / Sync / Retry**（检查 / 同步 / 重试） | That row |
+| Search and status filters | Display and selection only; does not change check/sync scope |
 
-**规则摘要**
+**Rules**
 
-- 列表分「需要注意」「已对齐」「未启用」；需注意在前，已对齐默认折叠。
-- 有换分支、本地改动、预计失败或未检查时，同步前会列出对象和原因并确认；未检查过会先做一次本地检查。无风险时直接同步。
-- 结束后留汇总卡（更新 / 已最新 / 跳过 / 失败），失败可重试。
-- 点目标分支可搜索或手输新分支名；回车只填入输入框，点「保存」才写入清单。
-- 停用后不参与检查/同步，目标分支仍保留，可在「未启用」里重新启用。
-- 「从工作台移除」只删清单记录、不删磁盘仓库；须先停用。
-- 检查、同步、改清单同时只进行一轮；进行中只禁用冲突操作，列表仍可滚动、筛选、复制路径。
+- Groups: **Needs attention**（需要注意）, **Aligned**（已对齐）, **Disabled**（未启用）. Needs attention first; aligned is collapsed by default.
+- If a sync would switch branches, hit dirty trees, likely fail, or run before any check, the UI lists targets and reasons and asks to confirm. If never checked, it runs a local check first. Otherwise sync starts immediately.
+- Afterward a summary card shows updated / up to date / skipped / failed; failures can be retried.
+- Click the target branch to search or type a new name. Enter only fills the input; **Save**（保存） writes the catalog.
+- Disabled repos skip check/sync but keep their target; re-enable under **Disabled**.
+- **Remove from workbench**（从工作台移除） deletes the catalog row only, not the on-disk repo; disable first.
+- Check, sync, and catalog edits run one at a time. Conflicting actions are disabled; scrolling, filtering, and copying paths still work.
 
-## 命令行
+## CLI
 
-在本目录执行。`--db` 写在子命令前面，其余参数写在子命令后面。
+Run from the project root. Put `--db` before the subcommand; other flags after it.
 
-| 命令 | 作用 |
+| Command | Purpose |
 |---|---|
-| `python3 -m workbench status` | 查看已启用仓库相对目标分支的状态（默认会 `fetch`） |
-| `python3 -m workbench status --no-fetch` | 不访问远端，只用本地 `origin` 记录 |
-| `python3 -m workbench sync` | 切到目标分支并快进到 `origin/目标分支` |
-| `python3 -m workbench serve` | 打开本机页面 |
-| `python3 -m workbench --db /path/to/workbench.db status` | 指定清单文件 |
+| `python3 -m workbench status` | Status of enabled repos vs target (fetches by default) |
+| `python3 -m workbench status --no-fetch` | No remote access; use local `origin` refs only |
+| `python3 -m workbench sync` | Check out the target branch and fast-forward to `origin/<target>` |
+| `python3 -m workbench serve` | Open the local UI |
+| `python3 -m workbench --db /path/to/workbench.db status` | Use another catalog file |
 
 ```bash
 python3 -m workbench status api-mall-v2
-python3 -m workbench status --jobs 3          # 默认并发 6
+python3 -m workbench status --jobs 3          # default concurrency is 6
 python3 -m workbench sync api-mall-v2 vue-manage
 ```
 
-**和页面的差别（易踩坑）**
+**CLI vs UI (easy to miss)**
 
-- 命令行不带仓库名时：范围是清单里**全部已启用**仓库，**跨目录**。
-- 页面检查/同步：只覆盖**当前目录标签**。
-- 两边都只处理已启用的记录。清单的添加、改分支、启用/停用、移除都在页面完成；命令行没有对应子命令。
+- CLI with no repo names: **all enabled** repos in the catalog, **across directories**.
+- UI check/sync: **current directory tab** only.
+- Both only touch enabled rows. Add / change branch / enable / disable / remove are UI-only; the CLI has no matching subcommands.
 
-从别的目录运行：
+From another directory:
 
 ```bash
 python3 /path/to/rocky-workbench/workbench/__main__.py status
 ```
 
-## 同步规则与安全
+## Sync rules & safety
 
-同步语义由 `workbench/repos/git.py` 实现，页面与命令行共用。
+Sync semantics live in `workbench/repos/git.py` and are shared by UI and CLI.
 
-会停下来的情况：
+When it stops:
 
-- 工作区有未提交改动，或正在合并 / 变基 / 拣选 / 二分 → **跳过**，分支与工作区不动
-- 远端没有清单里的分支 → **无此分支**
-- 当前分支与远端分叉，快进失败 → 停在原提交
-- 要切过去的本地分支已与远端分叉 → 留在原分支
-- 目录不存在，或路径下没有 `.git` → **失败**
+- Dirty worktree, or merge / rebase / cherry-pick / bisect in progress → **skipped**; branch and worktree unchanged
+- Remote has no catalog branch → **missing branch**
+- Current branch diverged from remote; fast-forward fails → stay on the old commit
+- Local branch you would check out has diverged from remote → stay on the current branch
+- Directory missing or no `.git` → **failed**
 
-其他约定：
+Other rules:
 
-- `stay`：保持当前检出分支，只做快进；分离头指针会失败
-- 快进成功后，若本地分支还没有上游，设为 `origin/目标分支`
-- 单条 `git` 超过 180 秒记为失败；`GIT_TERMINAL_PROMPT=0`，不会弹出账号询问
+- `stay`: keep the current checkout; fast-forward only; detached HEAD fails
+- After a successful fast-forward, if the local branch has no upstream, set it to `origin/<target>`
+- A single `git` call timing out past 180s counts as failed; `GIT_TERMINAL_PROMPT=0` so credentials are never prompted interactively
 
-`sync` 汇总分组：已是最新、已更新、已切换、已跳过、无此分支、失败。
+`sync` summary buckets: up to date, updated, switched, skipped, missing branch, failed.
 
-## 清单与数据
+## Catalog & data
 
-默认文件：`data/workbench.db`（已加入 `.gitignore`，含 `-wal` / `-shm`）。目录不存在会自动创建，第一次读写时建表。
+Default file: `data/workbench.db` (gitignored, including `-wal` / `-shm`). The directory is created as needed; tables are created on first use.
 
-若根目录还留着旧的 `workbench.db`，且 `data/` 里还没有，启动时会移过去（不覆盖 `data/` 已有文件）。显式 `--db` 路径不会被移动。
+If a legacy `workbench.db` still sits at the repo root and `data/` has none, startup moves it (never overwrites an existing `data/` file). An explicit `--db` path is never moved.
 
-| 表 | 内容 |
+| Table | Contents |
 |---|---|
-| `directories` | 代码所在目录，路径唯一 |
-| `repos` | 目录、仓库名、目标分支、是否启用、顺序；同一目录下仓库名唯一 |
+| `directories` | Code roots; path unique |
+| `repos` | Directory, repo name, target branch, enabled, order; repo name unique per directory |
 
-仓库路径是「目录 / 仓库名」。加入时该路径必须已存在且含 `.git`。
+Repo path is `directory / name`. On add, that path must exist and contain `.git`.
 
-同一仓库名出现在多个目录且都启用时，命令行点名以及页面的刷新/同步会停下来提示。改分支、停用、启用、移除按记录 id，可分别处理。
+If the same repo name is enabled in more than one directory, CLI name selection and UI check/sync stop with an error. Branch / enable / disable / remove use row ids and can be handled separately.
 
-## 退出码
+## Exit codes
 
-主要针对 `sync`（`status` 在清单有效时为 0；某个远端暂不可达时写在该仓库说明里）。
+Primarily for `sync` (`status` returns 0 when the catalog is valid; a temporarily unreachable remote is noted on that repo’s line).
 
-| 退出码 | 含义 |
+| Code | Meaning |
 |---|---|
-| 0 | 全部处理完。跳过有本地改动的仓库也算正常结束 |
-| 1 | 至少一个仓库失败，或远端没有目标分支 |
-| 2 | 清单写错，或点了清单里没有的仓库；`--jobs` 小于 1 也是 2 |
+| 0 | Finished. Skipping dirty repos still counts as success |
+| 1 | At least one repo failed, or the remote lacks the target branch |
+| 2 | Bad catalog, or a named repo is not in the catalog; `--jobs` &lt; 1 is also 2 |
 
-## 开发与维护
+## Development
 
-推到 `main` 或向 `main` 开 PR 时，GitHub Actions 在 Python 3.10 / 3.11 / 3.12 上跑同一套测试。
+Pushes and PRs to `main` run the same tests on Python 3.10 / 3.11 / 3.12 via GitHub Actions.
 
 ```bash
 python3 -m unittest discover -s tests
 ```
 
-**改什么去哪**
+**Where to change what**
 
-| 改动 | 位置 |
+| Change | Location |
 |---|---|
-| 跳过 / 切换 / 快进语义 | `workbench/repos/git.py`，并补 `tests/test_git_safety.py` |
-| HTTP 路由、静态资源、事件流 | `workbench/server.py` |
-| 选仓、并发、页面载荷、选目录 | `workbench/repos/service.py` |
-| SQLite 读写与建表 | `workbench/repos/store.py` |
-| 校验、`stay`、默认 db / 旧文件迁移 | `workbench/repos/config_file.py` |
-| CLI 参数、终端输出、退出码 | `workbench/cli.py` |
-| 侧栏菜单 | `workbench/registry.py` |
-| 壳层（菜单、主题、加载页脚本） | `workbench/web/shell.js` |
-| 弹层等 UI 原语 | `workbench/web/ui.js` |
-| 仓库同步页 | `workbench/web/pages/repos.js` |
-| 样式 | `workbench/web/tokens.css`、`base.css`、`components.css` |
+| Skip / checkout / fast-forward semantics | `workbench/repos/git.py`, plus `tests/test_git_safety.py` |
+| HTTP routes, static files, event streams | `workbench/server.py` |
+| Selection, concurrency, UI payloads, folder picker | `workbench/repos/service.py` |
+| SQLite read/write and schema | `workbench/repos/store.py` |
+| Validation, `stay`, default db / legacy move | `workbench/repos/config_file.py` |
+| CLI args, terminal output, exit codes | `workbench/cli.py` |
+| Sidebar menus | `workbench/registry.py` |
+| Shell (menus, theme, page loading) | `workbench/web/shell.js` |
+| UI primitives (modals, popovers, …) | `workbench/web/ui.js` |
+| Repo sync page | `workbench/web/pages/repos.js` |
+| Styles | `workbench/web/tokens.css`, `base.css`, `components.css` |
 
-入口：`workbench/__main__.py` → `workbench.cli`。页面与命令行须保持同一套同步结果。
+Entrypoint: `workbench/__main__.py` → `workbench.cli`. UI and CLI must keep the same sync outcomes.
 
-**加一个侧栏功能**
+**Add a sidebar feature**
 
-1. 在 `workbench/registry.py` 的 `MENUS` 加一项：`id`、`label`、`href`（`#/` + 同一 id）。
-2. 新建 `workbench/web/pages/<id>.js`，导出 `window.workbenchPages.<id> = { mount, unmount }`。
-3. 需要接口时在 `workbench/server.py` 加路由；与仓库同步无关的逻辑不要塞进 `workbench/repos/`。
+1. Add an item to `MENUS` in `workbench/registry.py`: `id`, `label`, `href` (`#/` + same id).
+2. Add `workbench/web/pages/<id>.js` exporting `window.workbenchPages.<id> = { mount, unmount }`.
+3. Add routes in `workbench/server.py` if needed; keep non-repo logic out of `workbench/repos/`.
 
-`docs/ux-overhaul-plan.md` 是历史 UX 方案记录，不是现行规范。
+`docs/ux-overhaul-plan.md` is a historical UX write-up (Chinese), not the current spec.
+
+When you change behavior described here, update **both** `README.md` and `README.zh-CN.md`.
