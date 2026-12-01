@@ -32,6 +32,13 @@ From the project root:
 python3 -m workbench serve
 ```
 
+Or install it and use the console entry point:
+
+```bash
+python3 -m pip install .
+rocky-workbench serve
+```
+
 Open http://127.0.0.1:8765/ (the terminal prints the real URL). Another port: `python3 -m workbench serve --port 8766`. Stop with Ctrl+C.
 
 On first launch the catalog is empty:
@@ -68,7 +75,7 @@ The sidebar currently has one item: **Repo sync**. Bottom-left: theme (system / 
 
 ## CLI
 
-Run from the project root. Put `--db` before the subcommand; other flags after it.
+Run from the project root with `python3 -m workbench`, or use the installed `rocky-workbench` entry point. Put `--db` before the subcommand; other flags after it.
 
 | Command | Purpose |
 |---|---|
@@ -118,7 +125,15 @@ Other rules:
 
 ## Catalog & data
 
-Default file: `data/workbench.db` (gitignored, including `-wal` / `-shm`). The directory is created as needed. On every open, pending schema migrations under `sql/migrations/` are applied automatically (forward-only; there is no separate `migrate` command).
+The default catalog depends on how the app runs:
+
+- source checkout: `data/workbench.db` (gitignored, including `-wal` / `-shm`)
+- installed package: the platform user data directory
+  (`~/Library/Application Support/rocky-workbench/` on macOS,
+  `$XDG_DATA_HOME/rocky-workbench/` or `~/.local/share/rocky-workbench/` on Linux,
+  `%APPDATA%\rocky-workbench\` on Windows)
+
+Override it with `--db` or `ROCKY_WORKBENCH_DB`. The directory is created as needed. On every open, pending schema migrations under `workbench/migrations/` are applied automatically (forward-only; there is no separate `migrate` command).
 
 If a legacy `workbench.db` still sits at the repo root and `data/` has none, startup moves it (never overwrites an existing `data/` file). An explicit `--db` path is never moved.
 
@@ -128,7 +143,7 @@ If a legacy `workbench.db` still sits at the repo root and `data/` has none, sta
 | `repos` | Directory, repo name, target branch, enabled, order; repo name unique per directory |
 | `schema_migrations` | Applied migration versions (managed by the migrator) |
 
-Schema changes belong in new numbered files such as `sql/migrations/002_….sql`. Do not edit migration files that have already shipped.
+Schema changes belong in new numbered files such as `workbench/migrations/002_….sql`. Do not edit migration files that have already shipped.
 
 Repo path is `directory / name`. On add, that path must exist and contain `.git`.
 
@@ -146,10 +161,12 @@ Primarily for `sync` (`status` returns 0 when the catalog is valid; a temporaril
 
 ## Development
 
-Pushes and PRs to `main` run the suite on Python 3.11–3.14 (Ubuntu) and 3.13 (macOS), plus lint and repository checks via GitHub Actions.
+Pushes and PRs to `main` run the suite on Python 3.11–3.14 (Ubuntu) and 3.13 (macOS), plus lint, repository checks, and a wheel install smoke test via GitHub Actions.
 
 ```bash
 python3 -m unittest discover -s tests
+python3 -m pip install -r requirements-dev.txt
+python3 -m build
 ```
 
 **Where to change what**
@@ -160,7 +177,7 @@ python3 -m unittest discover -s tests
 | HTTP routes, static files, event streams | `workbench/server.py` |
 | Selection, concurrency, UI payloads, folder picker | `workbench/repos/service.py` |
 | SQLite read/write | `workbench/repos/store.py` |
-| Schema migrations | `sql/migrations/*.sql`, runner `workbench/repos/migrate.py` |
+| Schema migrations | `workbench/migrations/*.sql`, runner `workbench/repos/migrate.py` |
 | Validation, `stay`, default db / legacy move | `workbench/repos/config_file.py` |
 | CLI args, terminal output, exit codes | `workbench/cli.py` |
 | Sidebar menus | `workbench/registry.py` |
@@ -180,7 +197,7 @@ Entrypoint: `workbench/__main__.py` → `workbench.cli`. UI and CLI must keep th
 
 `docs/ux-overhaul-plan.md` is a historical UX write-up, not the current spec.
 
-When you change behavior described here, update **both** `README.md` and `README.zh-CN.md`. See also [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+When you change behavior described here, update **both** `README.md` and `README.zh-CN.md`. See also [CONTRIBUTING.md](CONTRIBUTING.md), [docs/release.md](docs/release.md), and [SECURITY.md](SECURITY.md).
 
 ## Language
 

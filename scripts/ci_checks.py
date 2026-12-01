@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB_ROOT = ROOT / "workbench" / "web"
 LOCALES_FILE = WEB_ROOT / "i18n" / "locales.js"
 INDEX_FILE = WEB_ROOT / "index.html"
-MIGRATIONS_DIR = ROOT / "sql" / "migrations"
+MIGRATIONS_DIR = ROOT / "workbench" / "migrations"
 
 LOCALE_START = re.compile(r'^  (?:"(?P<quoted>[\w-]+)"|(?P<plain>\w+)): \{$')
 LOCALE_END = re.compile(r"^  \},?$")

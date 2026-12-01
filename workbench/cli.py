@@ -85,14 +85,20 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "  python3 -m workbench serve\n"
             "\n"
             "The Python package is still named workbench, so use python3 -m workbench.\n"
-            "Catalog lives in data/workbench.db. Each row has its own target branch.\n"
+            "Catalog defaults to data/workbench.db in a checkout, or the user data directory when installed.\n"
+            "Each row has its own target branch.\n"
             "Set branch to stay to remain on the current branch and only fast-forward.\n"
             "Repos with local changes or in-progress merge/rebase are skipped.\n"
             "Diverged local and remote histories stop sync — no auto-merge or worktree overwrite."
         ),
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    parser.add_argument("--db", type=Path, default=default_db_path(), help="Catalog database (default: data/workbench.db)")
+    parser.add_argument(
+        "--db",
+        type=Path,
+        default=default_db_path(),
+        help="Catalog database (default: data/workbench.db in a checkout, user data dir when installed)",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     status = sub.add_parser("status", help="Show current and target branches without switching or merging")

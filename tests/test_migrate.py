@@ -73,7 +73,7 @@ class MigrateTest(unittest.TestCase):
         self.assertEqual(count, 1)
 
     def test_failed_migration_does_not_advance_version(self):
-        bad_dir = self.tmp / "sql" / "migrations"
+        bad_dir = self.tmp / "migrations"
         bad_dir.mkdir(parents=True)
         (bad_dir / "001_ok.sql").write_text("CREATE TABLE ok (id INTEGER PRIMARY KEY);", encoding="utf-8")
         (bad_dir / "002_bad.sql").write_text("CREATE TABLE broken (;", encoding="utf-8")
