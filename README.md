@@ -16,7 +16,7 @@ A local workbench that checks out each enabled repo to its target branch and **f
 - **Does not:** force-push, auto-merge diverged histories, touch repos outside the catalog, overwrite dirty worktrees
 - The server listens on localhost only (`127.0.0.1` / `localhost` / `::1`)
 - Repository name: `rocky-workbench`. Python package entrypoint: `python3 -m workbench …`
-- **UI and CLI messages are currently Chinese.** This README uses English labels with the on-screen Chinese in parentheses where it helps match the UI.
+- **UI** supports English and Simplified Chinese (browser default, then your choice). **CLI, API responses, and server logs are English-only.**
 
 ## Quick start
 
@@ -24,7 +24,7 @@ A local workbench that checks out each enabled repo to its target branch and **f
 
 - Python 3.10+, standard library only
 - `git` installed locally; remote name `origin`
-- **Choose folder…**（选择目录…） uses macOS `osascript` (you can also type a path)
+- **Choose folder…** uses macOS `osascript` (you can also type a path)
 
 From the project root:
 
@@ -36,34 +36,34 @@ Open http://127.0.0.1:8765/ (the terminal prints the real URL). Another port: `p
 
 On first launch the catalog is empty:
 
-1. Click **Add**（新增） and pick a code directory (system folder dialog or typed path).
-2. Select repos, set the target branch (**Keep current**（保持当前） or **Specific branch**（指定分支）), choose enabled or not, then **Add repos**（添加仓库）.
-3. Click **Check for updates**（检查更新）. By default it only reads local `origin/*`. To talk to the remote, open the adjacent menu and choose **Also fetch remote**（同时拉取远端）.
+1. Click **Add** and pick a code directory (system folder dialog or typed path).
+2. Select repos, set the target branch (**Keep current** or **Specific branch**), choose enabled or not, then **Add repos**.
+3. Click **Check for updates**. By default it only reads local `origin/*`. To talk to the remote, open the adjacent menu and choose **Also fetch remote**.
 
 Target-branch suggestions come from local branches and existing `origin/*` (no network). You can type a name. **Keep current** stores the target as `stay`.
 
 ## Using the UI
 
-The sidebar currently has one item: **Repo sync**（仓库同步）. Bottom-left: theme (system / light / dark) and the data-file path.
+The sidebar currently has one item: **Repo sync**. Bottom-left: theme (system / light / dark), language (English / Simplified Chinese), and the data-file path.
 
 **Model:** directory tabs at the top; only one directory is active. Check, sync, filters, and selection apply to the **current directory** only. Under the title: counts for repos, aligned, needs attention, and last check time.
 
 | Action | Scope |
 |---|---|
-| **Check for updates**（检查更新） | Enabled repos in the current directory; local-only by default; menu can **Also fetch remote**（同时拉取远端） |
-| **Sync N**（同步 N 个） | Repos in the current directory that need work (failed / dirty / will switch / behind / unchecked) |
-| **Sync selected N**（同步所选 N 个） | Checked rows |
-| Row **Check / Sync / Retry**（检查 / 同步 / 重试） | That row |
+| **Check for updates** | Enabled repos in the current directory; local-only by default; menu can **Also fetch remote** |
+| **Sync N** | Repos in the current directory that need work (failed / dirty / will switch / behind / unchecked) |
+| **Sync selected N** | Checked rows |
+| Row **Check / Sync / Retry** | That row |
 | Search and status filters | Display and selection only; does not change check/sync scope |
 
 **Rules**
 
-- Groups: **Needs attention**（需要注意）, **Aligned**（已对齐）, **Disabled**（未启用）. Needs attention first; aligned is collapsed by default.
+- Groups: **Needs attention**, **Aligned**, **Disabled**. Needs attention first; aligned is collapsed by default.
 - If a sync would switch branches, hit dirty trees, likely fail, or run before any check, the UI lists targets and reasons and asks to confirm. If never checked, it runs a local check first. Otherwise sync starts immediately.
 - Afterward a summary card shows updated / up to date / skipped / failed; failures can be retried.
-- Click the target branch to search or type a new name. Enter only fills the input; **Save**（保存） writes the catalog.
+- Click the target branch to search or type a new name. Enter only fills the input; **Save** writes the catalog.
 - Disabled repos skip check/sync but keep their target; re-enable under **Disabled**.
-- **Remove from workbench**（从工作台移除） deletes the catalog row only, not the on-disk repo; disable first.
+- **Remove from workbench** deletes the catalog row only, not the on-disk repo; disable first.
 - Check, sync, and catalog edits run one at a time. Conflicting actions are disabled; scrolling, filtering, and copying paths still work.
 
 ## CLI
@@ -164,7 +164,8 @@ python3 -m unittest discover -s tests
 | Validation, `stay`, default db / legacy move | `workbench/repos/config_file.py` |
 | CLI args, terminal output, exit codes | `workbench/cli.py` |
 | Sidebar menus | `workbench/registry.py` |
-| Shell (menus, theme, page loading) | `workbench/web/shell.js` |
+| Shell (menus, theme, language, page loading) | `workbench/web/shell.js` |
+| UI i18n | `workbench/web/i18n/` |
 | UI primitives (modals, popovers, …) | `workbench/web/ui.js` |
 | Repo sync page | `workbench/web/pages/repos.js` |
 | Styles | `workbench/web/tokens.css`, `base.css`, `components.css` |
@@ -177,9 +178,15 @@ Entrypoint: `workbench/__main__.py` → `workbench.cli`. UI and CLI must keep th
 2. Add `workbench/web/pages/<id>.js` exporting `window.workbenchPages.<id> = { mount, unmount }`.
 3. Add routes in `workbench/server.py` if needed; keep non-repo logic out of `workbench/repos/`.
 
-`docs/ux-overhaul-plan.md` is a historical UX write-up (Chinese), not the current spec.
+`docs/ux-overhaul-plan.md` is a historical UX write-up, not the current spec.
 
 When you change behavior described here, update **both** `README.md` and `README.zh-CN.md`. See also [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## Language
+
+- Web UI: `en` and `zh-CN`. Default follows `navigator.language` / `navigator.languages` (`zh*` → Chinese, otherwise English). Choosing a language stores `workbench-locale` in `localStorage`.
+- Use the globe control next to the theme button to switch.
+- CLI, HTTP JSON/SSE payloads, and server logs stay English. The UI maps stable `kind` / `detail_code` values to the active locale.
 
 ## License
 

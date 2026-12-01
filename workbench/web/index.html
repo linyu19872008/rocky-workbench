@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,6 +13,18 @@
         if (theme === "light" || theme === "dark") {
           document.documentElement.setAttribute("data-theme", theme);
         }
+        var locale = localStorage.getItem("workbench-locale");
+        if (locale !== "en" && locale !== "zh-CN") {
+          var langs = navigator.languages || [navigator.language || "en"];
+          locale = "en";
+          for (var i = 0; i < langs.length; i += 1) {
+            if (String(langs[i] || "").toLowerCase().indexOf("zh") === 0) {
+              locale = "zh-CN";
+              break;
+            }
+          }
+        }
+        document.documentElement.lang = locale;
       } catch (error) {}
     })();
   </script>
@@ -22,7 +34,7 @@
   <link rel="stylesheet" href="/components.css">
 </head>
 <body>
-  <a class="skip-link" href="#main">跳到主要内容</a>
+  <a class="skip-link" href="#main">Skip to main content</a>
 
   <div class="app">
     <aside class="side">
@@ -30,13 +42,14 @@
         <img class="brand-mark" src="/icon.png" alt="" width="40" height="40">
         <span class="brand-text">
           <span class="brand-name">Rocky Workbench</span>
-          <span class="brand-sub">本地工作台</span>
+          <span class="brand-sub">Local workbench</span>
         </span>
       </div>
-      <nav id="nav" class="nav" aria-label="功能菜单"></nav>
+      <nav id="nav" class="nav" aria-label="Features"></nav>
       <div class="side-foot">
-        <button type="button" class="icon-btn" id="theme-btn" aria-label="切换主题" title="切换主题" aria-haspopup="dialog"></button>
-        <button type="button" class="icon-btn" id="data-btn" aria-label="数据文件" title="数据文件" aria-haspopup="dialog"></button>
+        <button type="button" class="icon-btn" id="theme-btn" aria-label="Theme" title="Theme" aria-haspopup="dialog"></button>
+        <button type="button" class="icon-btn" id="lang-btn" aria-label="Language" title="Language" aria-haspopup="dialog"></button>
+        <button type="button" class="icon-btn" id="data-btn" aria-label="Data file" title="Data file" aria-haspopup="dialog"></button>
       </div>
     </aside>
     <main id="main" class="main"></main>
@@ -130,8 +143,15 @@
       <path d="M4 13h4l2 3h4l2-3h4"></path>
       <path d="M5 5h14l2 8v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5z"></path>
     </symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9"></circle>
+      <path d="M3 12h18"></path>
+      <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"></path>
+    </symbol>
   </svg>
 
+  <script src="/i18n/locales.js"></script>
+  <script src="/i18n/i18n.js"></script>
   <script src="/ui.js"></script>
   <script src="/shell.js"></script>
 </body>

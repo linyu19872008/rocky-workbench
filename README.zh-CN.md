@@ -16,7 +16,8 @@
 - 不做：force push、自动合并分叉、碰清单外的目录、覆盖脏工作区
 - 服务只监听本机（`127.0.0.1` / `localhost` / `::1`）
 - 仓库名是 `rocky-workbench`；命令入口仍是 Python 包：`python3 -m workbench …`
-- 页面与 CLI 文案目前为中文；英文说明见 [README.md](README.md)
+- **页面**支持中文 / 英文（默认跟随浏览器语言，可在侧栏地球图标切换并记住）；**CLI、API 返回值与服务端日志仅英文**
+- 英文说明见 [README.md](README.md)
 
 ## 快速开始
 
@@ -44,7 +45,7 @@ python3 -m workbench serve
 
 ## 页面怎么用
 
-侧栏目前只有「仓库同步」。左下角：主题（跟随系统 / 浅色 / 深色）、数据文件路径。
+侧栏目前只有「仓库同步」。左下角：主题（跟随系统 / 浅色 / 深色）、语言（中文 / English）、数据文件路径。
 
 **模型**：页顶按目录分标签，一次只显示一个目录。检查、同步、筛选、勾选都只作用于**当前目录**。标题下一行是该目录概况（仓库数、已对齐、需处理、上次检查时间）。
 
@@ -164,7 +165,8 @@ python3 -m unittest discover -s tests
 | 校验、`stay`、默认 db / 旧文件迁移 | `workbench/repos/config_file.py` |
 | CLI 参数、终端输出、退出码 | `workbench/cli.py` |
 | 侧栏菜单 | `workbench/registry.py` |
-| 壳层（菜单、主题、加载页脚本） | `workbench/web/shell.js` |
+| 壳层（菜单、主题、语言、加载页脚本） | `workbench/web/shell.js` |
+| UI 多语言 | `workbench/web/i18n/` |
 | 弹层等 UI 原语 | `workbench/web/ui.js` |
 | 仓库同步页 | `workbench/web/pages/repos.js` |
 | 样式 | `workbench/web/tokens.css`、`base.css`、`components.css` |
@@ -180,6 +182,12 @@ python3 -m unittest discover -s tests
 `docs/ux-overhaul-plan.md` 是历史 UX 方案记录，不是现行规范。
 
 行为说明有变更时，请同时更新 [README.md](README.md) 与本文。另见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [SECURITY.md](SECURITY.md)。
+
+## 语言
+
+- Web：`zh-CN` / `en`。未选择时跟 `navigator.language(s)`（`zh*` → 中文，否则英文）；选择后写入 `localStorage` 的 `workbench-locale`。
+- 侧栏主题旁的地球图标可切换语言。
+- CLI、HTTP JSON/SSE、服务端日志始终为英文；页面用稳定的 `kind` / `detail_code` 做多语言展示。
 
 ## 许可证
 

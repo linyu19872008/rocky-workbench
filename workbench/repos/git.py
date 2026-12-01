@@ -1,4 +1,4 @@
-"""检查工作区、切换目标分支，并且只做快进。"""
+"""Inspect worktrees, switch target branches, and fast-forward only."""
 
 from __future__ import annotations
 
@@ -17,9 +17,34 @@ class Outcome:
     kind: str
     current: str
     target: str
-    detail: str
+    detail: str  # English human-readable
+    detail_code: str = ""
+    detail_args: dict | None = None
     will_switch: bool = False
     will_skip: bool = False
+    behind: bool = False  # True when local is behind remote
+
+
+def outcome(
+    spec: RepoSpec,
+    kind: str,
+    current: str,
+    target: str,
+    detail: str,
+    detail_code: str = "",
+    detail_args: dict | None = None,
+    **kwargs,
+) -> Outcome:
+    return Outcome(
+        spec,
+        kind,
+        current,
+        target,
+        detail,
+        detail_code=detail_code,
+        detail_args=detail_args,
+        **kwargs,
+    )
 
 
 def last_line(text: str) -> str:
@@ -48,13 +73,13 @@ def is_git_repo(path: str) -> bool:
 def current_branch(path: str) -> str:
     result = git(path, "rev-parse", "--abbrev-ref", "HEAD")
     if result.returncode != 0:
-        raise RuntimeError(last_line(result.stderr) or "无法读取当前分支")
+        raise RuntimeError(last_line(result.stderr) or "Could not read current branch")
     return result.stdout.strip()
 
 
 def display_branch(name: str) -> str:
     if name == "HEAD":
-        return "分离头指针"
+        return "detached HEAD"
     return name
 
 
@@ -71,28 +96,32 @@ def git_dir(path: str) -> str:
 def worktree_issue(path: str) -> tuple[str | None, int]:
     directory = git_dir(path)
     if directory:
-        for label, name in (
-            ("正在变基", "rebase-merge"),
-            ("正在变基", "rebase-apply"),
-            ("正在合并", "MERGE_HEAD"),
-            ("正在拣选提交", "CHERRY_PICK_HEAD"),
-            ("正在二分", "BISECT_LOG"),
+        for code, name in (
+            ("rebasing", "rebase-merge"),
+            ("rebasing", "rebase-apply"),
+            ("merging", "MERGE_HEAD"),
+            ("cherry-picking", "CHERRY_PICK_HEAD"),
+            ("bisecting", "BISECT_LOG"),
         ):
             if os.path.exists(os.path.join(directory, name)):
-                return label, 0
+                return code, 0
     result = git(path, "status", "--porcelain")
     if result.returncode != 0:
-        return last_line(result.stderr) or "无法读取工作区", 0
+        return last_line(result.stderr) or "Could not read worktree", 0
     lines = [line for line in result.stdout.splitlines() if line.strip()]
     if lines:
         return "dirty", len(lines)
     return None, 0
 
 
-def skip_detail(issue: str, count: int) -> str:
+def skip_detail(issue: str, count: int) -> tuple[str, str, dict | None]:
     if issue == "dirty":
-        return f"有 {count} 处本地改动，同步会跳过"
-    return f"{issue}，同步会跳过"
+        return (
+            f"{count} local change(s), sync will skip",
+            "dirty_worktree",
+            {"count": count},
+        )
+    return f"{issue}, sync will skip", issue.replace("-", "_"), None
 
 
 def local_branch_exists(path: str, branch: str) -> bool:
@@ -123,18 +152,18 @@ def commit_count(path: str, old: str, new: str) -> int:
 def head_sha(path: str) -> str:
     result = git(path, "rev-parse", "HEAD")
     if result.returncode != 0:
-        raise RuntimeError(last_line(result.stderr) or "无法读取 HEAD")
+        raise RuntimeError(last_line(result.stderr) or "Could not read HEAD")
     return result.stdout.strip()
 
 
 def resolve_target(spec: RepoSpec, current: str | None) -> str:
     chosen = spec.branch
     if not chosen:
-        raise ConfigError(f"{spec.name} 没有目标分支")
+        raise ConfigError(f"{spec.name} has no target branch")
     if chosen != STAY:
         return chosen
     if not current or current == "HEAD":
-        raise ValueError("当前是分离头指针，不能使用 stay")
+        raise ValueError("Detached HEAD cannot use stay")
     return current
 
 
@@ -143,20 +172,20 @@ def fetch_branch(path: str, branch: str) -> tuple[str, str]:
     if fetched.returncode == 0:
         if origin_ref_exists(path, branch):
             return "ok", ""
-        return "error", f"fetch 之后仍没有 origin/{branch}"
+        return "error", f"origin/{branch} still missing after fetch"
     probed = git(path, "ls-remote", "--exit-code", "--heads", "origin", f"refs/heads/{branch}")
     if probed.returncode == 2:
         return "missing", ""
-    return "error", last_line(fetched.stderr) or last_line(probed.stderr) or "访问远端失败"
+    return "error", last_line(fetched.stderr) or last_line(probed.stderr) or "Could not reach remote"
 
 
-def explain_ff_failure(stderr: str) -> str:
+def explain_ff_failure(stderr: str) -> tuple[str, str]:
     text = stderr.lower()
     if "not possible to fast-forward" in text:
-        return "本地提交和远端分叉，不能快进"
+        return "Local and remote have diverged; cannot fast-forward", "ff_not_possible"
     if "unrelated histories" in text:
-        return "历史不相干，不能快进"
-    return last_line(stderr) or "快进失败"
+        return "Unrelated histories; cannot fast-forward", "unrelated_histories"
+    return last_line(stderr) or "Fast-forward failed", "ff_failed"
 
 
 def checkout_target(path: str, branch: str) -> tuple[bool, str]:
@@ -165,7 +194,7 @@ def checkout_target(path: str, branch: str) -> tuple[bool, str]:
     else:
         result = git(path, "checkout", "--track", f"origin/{branch}")
     if result.returncode != 0:
-        return False, last_line(result.stderr) or "切换分支失败"
+        return False, last_line(result.stderr) or "Checkout failed"
     return True, ""
 
 
@@ -178,34 +207,50 @@ def ensure_upstream(path: str, branch: str) -> None:
 
 def relation_text(ahead: int, behind: int) -> str:
     if ahead == 0 and behind == 0:
-        return "一致"
+        return "in sync"
     if ahead == 0:
-        return f"落后 {behind}"
+        return f"behind {behind}"
     if behind == 0:
-        return f"领先 {ahead}"
-    return f"分叉：领先 {ahead}，落后 {behind}"
+        return f"ahead {ahead}"
+    return f"diverged: ahead {ahead}, behind {behind}"
 
 
-def invalid_repo(spec: RepoSpec, detail: str) -> Outcome:
-    return Outcome(spec, "failed", "-", "", detail)
+def relation_code(ahead: int, behind: int) -> str:
+    if ahead == 0 and behind == 0:
+        return "in_sync"
+    if ahead > 0 and behind > 0:
+        return "diverged"
+    if behind > 0:
+        return "behind"
+    return "ahead"
+
+
+def invalid_repo(spec: RepoSpec, detail: str, detail_code: str = "") -> Outcome:
+    codes = {
+        "Directory does not exist": "dir_missing",
+        "Not a git repository": "not_git",
+    }
+    code = detail_code or codes.get(detail, "failed")
+    return outcome(spec, "failed", "-", "", detail, detail_code=code)
 
 
 def status_one(spec: RepoSpec, fetch: bool) -> Outcome:
     if not os.path.isdir(spec.path):
-        return invalid_repo(spec, "目录不存在")
+        return invalid_repo(spec, "Directory does not exist")
     if not is_git_repo(spec.path):
-        return invalid_repo(spec, "不是 git 仓库")
+        return invalid_repo(spec, "Not a git repository")
 
     try:
         current = current_branch(spec.path)
     except RuntimeError as exc:
-        return invalid_repo(spec, str(exc))
+        return invalid_repo(spec, str(exc), detail_code="read_branch_failed")
 
     issue, dirty_count = worktree_issue(spec.path)
     try:
         target = resolve_target(spec, None if current == "HEAD" else current)
     except (ConfigError, ValueError) as exc:
-        return Outcome(spec, "failed", display_branch(current), "", str(exc))
+        code = "no_target_branch" if isinstance(exc, ConfigError) else "detached_head_stay"
+        return outcome(spec, "failed", display_branch(current), "", str(exc), detail_code=code)
 
     remote_state = "local"
     remote_error = ""
@@ -213,12 +258,23 @@ def status_one(spec: RepoSpec, fetch: bool) -> Outcome:
         remote_state, remote_error = fetch_branch(spec.path, target)
 
     bits: list[str] = []
+    primary_code = ""
+    detail_args: dict | None = None
+    behind_flag = False
+
     if issue:
-        bits.append(skip_detail(issue, dirty_count))
+        skip_text, skip_code, skip_args = skip_detail(issue, dirty_count)
+        bits.append(skip_text)
+        primary_code = skip_code
+        detail_args = skip_args
+
     if remote_state == "missing":
-        bits.append(f"远端没有 {target}")
+        bits.append(f"Remote has no branch {target}")
+        primary_code = "remote_missing_branch"
+        detail_args = {"branch": target}
     elif remote_state == "error":
-        bits.append(f"无法访问远端：{remote_error}")
+        bits.append(f"Could not reach remote: {remote_error}")
+        primary_code = "remote_fetch_error"
 
     will_switch = issue is None and current != target
     compared = False
@@ -226,55 +282,75 @@ def status_one(spec: RepoSpec, fetch: bool) -> Outcome:
         if not will_switch and current == target:
             found = ahead_behind(spec.path, "HEAD", f"origin/{target}")
             if found is not None:
-                text = relation_text(*found)
-                if text != "一致":
+                ahead, behind = found
+                text = relation_text(ahead, behind)
+                if text != "in sync":
                     bits.append(text)
+                    primary_code = relation_code(ahead, behind)
+                    detail_args = {"ahead": ahead, "behind": behind}
+                    behind_flag = behind > 0
                 compared = True
         elif local_branch_exists(spec.path, target):
             found = ahead_behind(spec.path, f"refs/heads/{target}", f"origin/{target}")
             if found is not None:
                 ahead, behind = found
                 if will_switch and ahead == 0 and behind > 0:
-                    bits.append(f"切过去后快进 {behind} 个提交")
+                    bits.append(f"Will fast-forward {behind} commit(s) after switch")
+                    primary_code = "will_switch_ff"
+                    detail_args = {"behind": behind, "branch": target}
+                    behind_flag = True
                 elif ahead or behind:
-                    bits.append(f"本地已有该分支，{relation_text(ahead, behind)}")
+                    bits.append(f"Local branch exists; {relation_text(ahead, behind)}")
+                    primary_code = relation_code(ahead, behind)
+                    detail_args = {"ahead": ahead, "behind": behind}
+                    behind_flag = behind > 0
                 compared = True
         elif will_switch:
-            bits.append("本地还没有这个分支")
+            bits.append("No local branch yet")
+            primary_code = "branch_missing_local"
             compared = True
 
     if will_switch:
-        bits.insert(0, f"将从 {display_branch(current)} 切到 {target}")
+        bits.insert(0, f"Will switch from {display_branch(current)} to {target}")
+        primary_code = "will_switch"
+        detail_args = {"from": display_branch(current), "to": target}
     elif issue and current != target:
-        bits.append(f"当前是 {display_branch(current)}")
-    elif spec.keeps_current and "保持当前分支" not in bits:
-        bits.append("保持当前分支")
+        bits.append(f"Currently on {display_branch(current)}")
+    elif spec.keeps_current and "keep current" not in " ".join(bits).lower():
+        bits.append("Keeping current branch")
+        if not primary_code:
+            primary_code = "keep_current"
     elif remote_state == "local" and not compared and not issue:
-        bits.append("本地没有远端记录")
+        bits.append("No remote tracking ref locally")
+        primary_code = "no_remote_tracking"
     elif not bits:
-        bits.append("已是最新")
+        bits.append("Up to date")
+        primary_code = "up_to_date"
 
-    return Outcome(
+    return outcome(
         spec,
         "failed" if remote_state == "error" else "info",
         display_branch(current),
         target,
-        "；".join(bits),
+        "; ".join(bits),
+        detail_code=primary_code,
+        detail_args=detail_args,
         will_switch=will_switch,
         will_skip=issue is not None,
+        behind=behind_flag,
     )
 
 
 def sync_one(spec: RepoSpec) -> Outcome:
     if not os.path.isdir(spec.path):
-        return invalid_repo(spec, "目录不存在")
+        return invalid_repo(spec, "Directory does not exist")
     if not is_git_repo(spec.path):
-        return invalid_repo(spec, "不是 git 仓库")
+        return invalid_repo(spec, "Not a git repository")
 
     try:
         current = current_branch(spec.path)
     except RuntimeError as exc:
-        return invalid_repo(spec, str(exc))
+        return invalid_repo(spec, str(exc), detail_code="read_branch_failed")
 
     issue, dirty_count = worktree_issue(spec.path)
     shown = display_branch(current)
@@ -284,18 +360,29 @@ def sync_one(spec: RepoSpec) -> Outcome:
             target = resolve_target(spec, None if current == "HEAD" else current)
         except (ConfigError, ValueError):
             target = ""
-        return Outcome(spec, "skipped", shown, target, skip_detail(issue, dirty_count), will_skip=True)
+        skip_text, skip_code, skip_args = skip_detail(issue, dirty_count)
+        return outcome(
+            spec, "skipped", shown, target, skip_text,
+            detail_code=skip_code, detail_args=skip_args, will_skip=True,
+        )
 
     try:
         target = resolve_target(spec, None if current == "HEAD" else current)
     except (ConfigError, ValueError) as exc:
-        return Outcome(spec, "failed", shown, "", str(exc))
+        code = "no_target_branch" if isinstance(exc, ConfigError) else "detached_head_stay"
+        return outcome(spec, "failed", shown, "", str(exc), detail_code=code)
 
     remote_state, remote_error = fetch_branch(spec.path, target)
     if remote_state == "missing":
-        return Outcome(spec, "missing", shown, target, f"远端没有 {target}")
+        return outcome(
+            spec, "missing", shown, target, f"Remote has no branch {target}",
+            detail_code="remote_missing_branch", detail_args={"branch": target},
+        )
     if remote_state == "error":
-        return Outcome(spec, "failed", shown, target, remote_error)
+        return outcome(
+            spec, "failed", shown, target, remote_error,
+            detail_code="remote_fetch_error",
+        )
 
     switched_from = ""
     if current != target:
@@ -303,16 +390,19 @@ def sync_one(spec: RepoSpec) -> Outcome:
             found = ahead_behind(spec.path, f"refs/heads/{target}", f"origin/{target}")
             if found is not None and found[0] > 0 and found[1] > 0:
                 ahead, behind = found
-                return Outcome(
+                return outcome(
                     spec,
                     "failed",
                     shown,
                     target,
-                    f"{target} 和远端分叉（领先 {ahead}，落后 {behind}），没有切换",
+                    f"{target} diverged from remote (ahead {ahead}, behind {behind}); not switching",
+                    detail_code="diverged_no_switch",
+                    detail_args={"ahead": ahead, "behind": behind, "branch": target},
+                    behind=True,
                 )
         ok, error = checkout_target(spec.path, target)
         if not ok:
-            return Outcome(spec, "failed", shown, target, error)
+            return outcome(spec, "failed", shown, target, error, detail_code="checkout_failed")
         switched_from = shown
         shown = target
 
@@ -320,24 +410,40 @@ def sync_one(spec: RepoSpec) -> Outcome:
     before_merge = head_sha(spec.path)
     merged = git(spec.path, "merge", "--ff-only", f"origin/{target}")
     if merged.returncode != 0:
-        return Outcome(spec, "failed", shown, target, explain_ff_failure(merged.stderr))
+        ff_detail, ff_code = explain_ff_failure(merged.stderr)
+        return outcome(spec, "failed", shown, target, ff_detail, detail_code=ff_code)
 
     after = head_sha(spec.path)
     advanced = commit_count(spec.path, before_merge, after) if before_merge != after else 0
     if switched_from:
-        detail = f"从 {switched_from} 切到 {target}"
+        detail = f"Switched from {switched_from} to {target}"
+        code = "switched"
+        args: dict | None = {"from": switched_from, "to": target}
         if advanced:
-            detail += f"，快进 {advanced} 个提交"
+            detail += f"; fast-forwarded {advanced} commit(s)"
+            code = "switched_ff"
+            args["commits"] = advanced
         else:
             found = ahead_behind(spec.path, "HEAD", f"origin/{target}")
             if found is not None and found[0] > 0 and found[1] == 0:
-                detail += f"，本地领先 {found[0]} 个提交"
-        return Outcome(spec, "switched", target, target, detail, will_switch=True)
+                detail += f"; ahead {found[0]} commit(s) locally"
+                code = "switched_ahead"
+                args["ahead"] = found[0]
+        return outcome(
+            spec, "switched", target, target, detail,
+            detail_code=code, detail_args=args, will_switch=True,
+        )
 
     if advanced:
-        return Outcome(spec, "updated", target, target, f"快进 {advanced} 个提交")
+        return outcome(
+            spec, "updated", target, target, f"Fast-forwarded {advanced} commit(s)",
+            detail_code="fast_forward", detail_args={"commits": advanced},
+        )
 
     found = ahead_behind(spec.path, "HEAD", f"origin/{target}")
     if found is not None and found[0] > 0 and found[1] == 0:
-        return Outcome(spec, "uptodate", target, target, f"本地领先 {found[0]} 个提交")
-    return Outcome(spec, "uptodate", target, target, "已是最新")
+        return outcome(
+            spec, "uptodate", target, target, f"Ahead {found[0]} commit(s) locally",
+            detail_code="ahead", detail_args={"ahead": found[0]},
+        )
+    return outcome(spec, "uptodate", target, target, "Up to date", detail_code="up_to_date")

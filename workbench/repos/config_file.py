@@ -1,4 +1,4 @@
-"""仓库记录。目标分支写在每条记录上。"""
+"""Repository records. Target branch is stored on each row."""
 
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def default_db_path() -> Path:
 
 
 def adopt_legacy_db(db_path: Path, *, root: Path | None = None) -> None:
-    """默认清单改到 data/ 后，把根目录里的旧文件移过去。不覆盖已有文件。"""
+    """After default catalog moved to data/, relocate the old root-level file without overwriting."""
     root = project_root() if root is None else root
     default = root / "data" / "workbench.db"
     try:
@@ -76,18 +76,18 @@ def check_repo_name(name: str) -> str:
         or ":" in cleaned
         or any(char.isspace() for char in cleaned)
     ):
-        raise ConfigError(f"仓库名不合法: {name}")
+        raise ConfigError(f"Invalid repository name: {name}")
     return cleaned
 
 
 def check_branch_name(branch: str) -> str:
     if not isinstance(branch, str):
-        raise ConfigError("目标分支不能为空")
+        raise ConfigError("Target branch cannot be empty")
     cleaned = branch.strip()
     if not cleaned:
-        raise ConfigError("目标分支不能为空")
+        raise ConfigError("Target branch cannot be empty")
     if cleaned != STAY and (":" in cleaned or any(char.isspace() for char in cleaned)):
-        raise ConfigError("分支名不能包含空格或冒号")
+        raise ConfigError("Branch name cannot contain spaces or colons")
     if cleaned in {".", ".."} or cleaned.startswith("/") or "\\" in cleaned or cleaned.startswith("-"):
-        raise ConfigError(f"分支名不合法: {cleaned}")
+        raise ConfigError(f"Invalid branch name: {cleaned}")
     return cleaned

@@ -63,7 +63,7 @@ class ServerTest(unittest.TestCase):
         with urllib.request.urlopen(self.base + "/api/menus") as response:
             payload = json.load(response)
         self.assertEqual(payload["menus"][0]["id"], "repos")
-        self.assertEqual(payload["menus"][0]["label"], "仓库同步")
+        self.assertEqual(payload["menus"][0]["label"], "Repo sync")
         self.assertEqual(Path(payload["configPath"]).resolve(), self.db.resolve())
 
         with urllib.request.urlopen(self.base + "/") as response:
@@ -125,7 +125,7 @@ class ServerTest(unittest.TestCase):
             urllib.request.urlopen(delete)
         self.assertEqual(caught.exception.code, 400)
         detail = json.load(caught.exception)
-        self.assertIn("先停用", detail["message"])
+        self.assertIn("Disable", detail["message"])
         with urllib.request.urlopen(self.base + "/api/repos") as response:
             after = json.load(response)
         self.assertEqual([item["name"] for item in after["repos"]], ["demo"])

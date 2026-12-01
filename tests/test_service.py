@@ -36,7 +36,7 @@ class RunAllTest(unittest.TestCase):
         def worker(item: RepoSpec) -> Outcome:
             if item.name == "slow":
                 release.wait(2)
-            return Outcome(item, "info", "prod_21", "prod_21", "一致")
+            return Outcome(item, "info", "prod_21", "prod_21", "in sync")
 
         def on_result(outcome: Outcome) -> None:
             if outcome.spec.name == "fast":
@@ -114,7 +114,7 @@ class FolderPickTest(unittest.TestCase):
 
     def test_script_starts_in_an_existing_directory(self):
         script = folder_script(str(self.tmp))
-        self.assertIn("选择代码所在的目录", script)
+        self.assertIn("Select the directory that contains your code", script)
         self.assertIn(str(self.tmp), script)
 
     def test_script_skips_a_missing_default(self):
@@ -171,7 +171,7 @@ class FolderPickTest(unittest.TestCase):
         self.assertTrue(started.wait(2))
         with self.assertRaises(ConfigError) as caught:
             pick_directory(db, lambda default: str(self.tmp))
-        self.assertIn("正在选择目录", str(caught.exception))
+        self.assertIn("Folder picker already open", str(caught.exception))
         release.set()
         thread.join(2)
 

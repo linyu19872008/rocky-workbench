@@ -32,14 +32,22 @@
   };
 
   UI.relTime = function (timestamp) {
-    if (!timestamp) return "从未检查";
+    const i18n = window.workbenchI18n;
+    const tr = function (key, args) {
+      return i18n ? i18n.t(key, args) : key;
+    };
+    if (!timestamp) return tr("time.never");
     const diff = Date.now() - timestamp;
-    if (diff < 45 * 1000) return "刚刚";
+    if (diff < 45 * 1000) return tr("time.just_now");
     const minutes = Math.floor(diff / 60000);
-    if (minutes < 60) return minutes + " 分钟前";
+    if (minutes < 60) return tr("time.minutes_ago", { n: minutes });
     const hours = Math.floor(minutes / 60);
-    if (hours < 24) return hours + " 小时前";
-    return new Date(timestamp).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
+    if (hours < 24) return tr("time.hours_ago", { n: hours });
+    const locale = i18n ? i18n.getLocale() : "en";
+    return new Date(timestamp).toLocaleDateString(locale === "zh-CN" ? "zh-CN" : "en", {
+      month: "numeric",
+      day: "numeric",
+    });
   };
 
   UI.copy = async function (text) {
@@ -95,7 +103,7 @@
     const closeButton = document.createElement("button");
     closeButton.type = "button";
     closeButton.className = "icon-btn toast-close";
-    closeButton.setAttribute("aria-label", "关闭提示");
+    closeButton.setAttribute("aria-label", window.workbenchI18n ? window.workbenchI18n.t("common.close_toast") : "Dismiss");
     closeButton.innerHTML = UI.icon("x");
     closeButton.addEventListener("click", close);
     node.appendChild(closeButton);
@@ -142,7 +150,7 @@
       const closeBtn = document.createElement("button");
       closeBtn.type = "button";
       closeBtn.className = "icon-btn";
-      closeBtn.setAttribute("aria-label", "关闭");
+      closeBtn.setAttribute("aria-label", window.workbenchI18n ? window.workbenchI18n.t("common.close") : "Close");
       closeBtn.innerHTML = UI.icon("x");
       closeBtn.addEventListener("click", () => close());
       head.appendChild(closeBtn);
@@ -262,8 +270,17 @@
         content: opts.content,
         dismissible: true,
         actions: [
-          { label: opts.cancelLabel || "取消", className: "btn ghost", autofocus: true, onClick: (close) => { finish(false); close(); } },
-          { label: opts.confirmLabel || "确定", className: opts.danger ? "btn danger" : "btn primary", onClick: (close) => { finish(true); close(); } },
+          {
+            label: opts.cancelLabel || (window.workbenchI18n ? window.workbenchI18n.t("common.cancel") : "Cancel"),
+            className: "btn ghost",
+            autofocus: true,
+            onClick: (close) => { finish(false); close(); },
+          },
+          {
+            label: opts.confirmLabel || (window.workbenchI18n ? window.workbenchI18n.t("common.confirm") : "OK"),
+            className: opts.danger ? "btn danger" : "btn primary",
+            onClick: (close) => { finish(true); close(); },
+          },
         ],
         onClose: () => finish(false),
       });

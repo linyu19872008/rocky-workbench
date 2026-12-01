@@ -1,1 +1,1 @@
-"""仓库同步：读取清单、检查工作区、快进更新。"""
+"""Repository sync: read catalog, inspect worktrees, fast-forward update."""

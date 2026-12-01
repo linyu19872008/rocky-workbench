@@ -1,1 +1,1 @@
-"""Rocky Workbench。命令行和页面共用这里的功能模块。"""
+"""Rocky Workbench. CLI and web share modules from here."""

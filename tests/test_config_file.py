@@ -46,10 +46,8 @@ class CatalogStoreTest(unittest.TestCase):
         after = self.user_db.read_bytes() if self.user_db.exists() else None
         self.assertEqual(after, self.user_db_before)
 
-    def test_ready_migrates_legacy_catalog_and_drops_meta(self):
+    def test_ready_migrates_legacy_catalog_and_keeps_rows(self):
         conn = sqlite3.connect(self.db)
-        conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-        conn.execute("INSERT INTO meta (key, value) VALUES ('yaml_imported', '1')")
         conn.execute("CREATE TABLE directories (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE)")
         conn.execute(
             """
@@ -75,7 +73,6 @@ class CatalogStoreTest(unittest.TestCase):
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         versions = [row[0] for row in conn.execute("SELECT version FROM schema_migrations ORDER BY version")]
         conn.close()
-        self.assertNotIn("meta", tables)
         self.assertIn("schema_migrations", tables)
         self.assertEqual(versions, [1])
         self.assertEqual([spec.name for spec in list_repos(self.db)], ["alpha"])
@@ -88,7 +85,7 @@ class CatalogStoreTest(unittest.TestCase):
         add_repo(self.db, directory.id, "alpha", "prod_21", True)
         with self.assertRaises(ConfigError) as caught:
             add_repo(self.db, directory.id, "alpha", "test_21", True)
-        self.assertIn("已经在清单里", str(caught.exception))
+        self.assertIn("already in the catalog", str(caught.exception))
 
     def test_remove_paused_repo_keeps_directory_and_files(self):
         root = self.tmp / "code"
@@ -114,14 +111,14 @@ class CatalogStoreTest(unittest.TestCase):
         active = add_repo(self.db, directory.id, "alpha", "prod_21", True)
         with self.assertRaises(ConfigError) as caught:
             remove_repo(self.db, active.id)
-        self.assertIn("先停用", str(caught.exception))
+        self.assertIn("Disable", str(caught.exception))
         self.assertEqual([item.name for item in list_repos(self.db)], ["alpha"])
 
     def test_unknown_repo_cannot_be_removed(self):
         ensure_ready(self.db)
         with self.assertRaises(ConfigError) as caught:
             remove_repo(self.db, 99)
-        self.assertIn("没有这个仓库", str(caught.exception))
+        self.assertIn("not found in catalog", str(caught.exception))
 
     def test_status_follows_saved_order(self):
         root = self.tmp / "code"
@@ -138,7 +135,7 @@ class CatalogStoreTest(unittest.TestCase):
             text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("分组", result.stdout)
+        self.assertNotIn("group", result.stdout.lower())
         positions = [result.stdout.index(name) for name in ("alpha", "beta")]
         self.assertEqual(positions, sorted(positions))
 
@@ -150,7 +147,7 @@ class CatalogStoreTest(unittest.TestCase):
             text=True,
         )
         self.assertEqual(result.returncode, 2)
-        self.assertIn("清单里没有", result.stderr)
+        self.assertIn("Not in catalog", result.stderr)
 
 
 class LegacyCatalogMoveTest(unittest.TestCase):

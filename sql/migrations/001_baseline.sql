@@ -16,4 +16,3 @@ CREATE TABLE IF NOT EXISTS repos (
     UNIQUE (directory_id, name)
 );
 
-

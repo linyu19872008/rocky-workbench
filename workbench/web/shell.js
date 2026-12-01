@@ -1,9 +1,19 @@
-/* 应用外壳：侧栏、主题、路由、菜单脚本加载。 */
+/* App shell: sidebar, theme, language, routing, page scripts. */
 const pages = {};
 let currentPage = null;
 let menuData = { menus: [], configPath: "" };
 
 window.workbenchPages = pages;
+
+function t(key, args) {
+  return window.workbenchI18n ? window.workbenchI18n.t(key, args) : key;
+}
+
+function menuLabel(menu) {
+  const key = "nav." + menu.id;
+  if (window.workbenchI18n && window.workbenchI18n.hasKey(key)) return t(key);
+  return menu.label || menu.id;
+}
 
 async function boot() {
   const nav = document.getElementById("nav");
@@ -11,17 +21,57 @@ async function boot() {
   try {
     const response = await fetch("/api/menus");
     data = await response.json();
-    if (!response.ok) throw new Error(data.message || "菜单读取失败");
+    if (!response.ok) throw new Error(data.message || t("shell.menu_failed"));
   } catch (error) {
-    nav.innerHTML = '<p class="side-error">菜单读取失败</p>';
+    nav.innerHTML = '<p class="side-error">' + workbenchUI.esc(t("shell.menu_failed")) + "</p>";
     return;
   }
   menuData = data;
+  applyStaticChrome();
   buildNav(data.menus || []);
   mountThemeButton();
+  mountLanguageButton();
   mountDataButton();
   window.addEventListener("hashchange", () => openFromHash(menuData.menus));
+  window.addEventListener("workbench-localechange", onLocaleChange);
   openFromHash(menuData.menus);
+}
+
+function applyStaticChrome() {
+  const skip = document.querySelector(".skip-link");
+  if (skip) skip.textContent = t("skip.link");
+  const brandSub = document.querySelector(".brand-sub");
+  if (brandSub) brandSub.textContent = t("brand.sub");
+  const nav = document.getElementById("nav");
+  if (nav) nav.setAttribute("aria-label", t("nav.aria"));
+  const themeBtn = document.getElementById("theme-btn");
+  if (themeBtn) {
+    themeBtn.title = t("shell.theme");
+    themeBtn.setAttribute("aria-label", t("shell.theme"));
+  }
+  const langBtn = document.getElementById("lang-btn");
+  if (langBtn) {
+    const label = t("shell.language_value", { label: languageLabel(workbenchI18n.getLocale()) });
+    langBtn.title = label;
+    langBtn.setAttribute("aria-label", label);
+  }
+  const dataBtn = document.getElementById("data-btn");
+  if (dataBtn) {
+    dataBtn.title = t("shell.data");
+    dataBtn.setAttribute("aria-label", t("shell.data"));
+  }
+}
+
+function onLocaleChange() {
+  applyStaticChrome();
+  buildNav(menuData.menus || []);
+  const list = menuData.menus || [];
+  if (!list.length) return;
+  const id = currentPage || list[0].id;
+  const menu = list.find((item) => item.id === id) || list[0];
+  document.title = menuLabel(menu) + " · Rocky Workbench";
+  applyTheme(savedTheme(), { quiet: true });
+  applyLanguageButton();
 }
 
 function buildNav(menus) {
@@ -33,7 +83,8 @@ function buildNav(menus) {
     link.className = "nav-item";
     link.href = menu.href;
     link.dataset.id = menu.id;
-    link.innerHTML = workbenchUI.icon(icons[menu.id] || "inbox") + "<span>" + workbenchUI.esc(menu.label) + "</span>";
+    link.innerHTML = workbenchUI.icon(icons[menu.id] || "inbox") + "<span>" + workbenchUI.esc(menuLabel(menu)) + "</span>";
+    if (currentPage === menu.id) link.setAttribute("aria-current", "page");
     nav.appendChild(link);
   }
 }
@@ -41,7 +92,7 @@ function buildNav(menus) {
 function openFromHash(menus) {
   const list = menus && menus.length ? menus : menuData.menus;
   if (!list || !list.length) {
-    document.getElementById("main").innerHTML = '<p class="missing">还没有可用的页面。</p>';
+    document.getElementById("main").innerHTML = '<p class="missing">' + workbenchUI.esc(t("shell.no_pages")) + "</p>";
     return;
   }
   const id = (location.hash || "#/" + list[0].id).replace(/^#\//, "");
@@ -50,7 +101,7 @@ function openFromHash(menus) {
     if (link.dataset.id === menu.id) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
-  document.title = menu.label + " · Rocky Workbench";
+  document.title = menuLabel(menu) + " · Rocky Workbench";
   showPage(menu);
 }
 
@@ -67,7 +118,12 @@ async function showPage(menu) {
       await loadScript(`/pages/${menu.id}.js`);
     } catch (error) {
       if (currentPage !== menu.id) return;
-      main.innerHTML = '<div class="app-error"><h1>页面没有加载</h1><p>找不到「' + workbenchUI.esc(menu.label) + '」的脚本。</p></div>';
+      main.innerHTML =
+        '<div class="app-error"><h1>' +
+        workbenchUI.esc(t("shell.page_missing_title")) +
+        "</h1><p>" +
+        workbenchUI.esc(t("shell.page_missing_body", { label: menuLabel(menu) })) +
+        "</p></div>";
       currentPage = null;
       return;
     }
@@ -75,7 +131,12 @@ async function showPage(menu) {
   if (currentPage !== menu.id) return;
   const page = pages[menu.id];
   if (!page) {
-    main.innerHTML = '<div class="app-error"><h1>页面没有加载</h1><p>找不到「' + workbenchUI.esc(menu.label) + '」的页面。</p></div>';
+    main.innerHTML =
+      '<div class="app-error"><h1>' +
+      workbenchUI.esc(t("shell.page_missing_title")) +
+      "</h1><p>" +
+      workbenchUI.esc(t("shell.page_missing_body", { label: menuLabel(menu) })) +
+      "</p></div>";
     currentPage = null;
     return;
   }
@@ -92,7 +153,7 @@ function loadScript(src) {
   });
 }
 
-/* ---------- 主题 ---------- */
+/* ---------- theme ---------- */
 
 function savedTheme() {
   try {
@@ -108,10 +169,13 @@ function themeIcon(theme) {
 }
 
 function themeLabel(theme) {
-  return theme === "light" ? "浅色" : theme === "dark" ? "深色" : "跟随系统";
+  if (theme === "light") return t("shell.theme_light");
+  if (theme === "dark") return t("shell.theme_dark");
+  return t("shell.theme_system");
 }
 
-function applyTheme(theme) {
+function applyTheme(theme, options) {
+  const opts = options || {};
   const chosen = theme === "light" || theme === "dark" ? theme : "system";
   if (chosen === "system") {
     document.documentElement.removeAttribute("data-theme");
@@ -123,26 +187,26 @@ function applyTheme(theme) {
   const button = document.getElementById("theme-btn");
   if (button) {
     button.innerHTML = workbenchUI.icon(themeIcon(chosen));
-    button.title = "主题：" + themeLabel(chosen);
-    button.setAttribute("aria-label", "主题：" + themeLabel(chosen));
+    button.title = t("shell.theme_value", { label: themeLabel(chosen) });
+    button.setAttribute("aria-label", t("shell.theme_value", { label: themeLabel(chosen) }));
   }
   document.querySelectorAll("[data-theme-value]").forEach((option) => {
     option.setAttribute("aria-checked", option.dataset.themeValue === chosen ? "true" : "false");
   });
-  workbenchUI.announce("主题已切换为" + themeLabel(chosen));
+  if (!opts.quiet) workbenchUI.announce(t("shell.theme_changed", { label: themeLabel(chosen) }));
 }
 
 function mountThemeButton() {
   const button = document.getElementById("theme-btn");
-  applyTheme(savedTheme());
+  applyTheme(savedTheme(), { quiet: true });
   button.addEventListener("click", () => {
     const current = savedTheme();
     const list = document.createElement("div");
     list.className = "menu theme-menu";
-    for (const [value, label, icon] of [
-      ["system", "跟随系统", "monitor"],
-      ["light", "浅色", "sun"],
-      ["dark", "深色", "moon"],
+    for (const [value, icon] of [
+      ["system", "monitor"],
+      ["light", "sun"],
+      ["dark", "moon"],
     ]) {
       const option = document.createElement("button");
       option.type = "button";
@@ -150,7 +214,7 @@ function mountThemeButton() {
       option.dataset.themeValue = value;
       option.setAttribute("role", "menuitemradio");
       option.setAttribute("aria-checked", value === current ? "true" : "false");
-      option.innerHTML = workbenchUI.icon(icon) + "<span>" + label + "</span>" + workbenchUI.icon("check", "check-mark");
+      option.innerHTML = workbenchUI.icon(icon) + "<span>" + workbenchUI.esc(themeLabel(value)) + "</span>" + workbenchUI.icon("check", "check-mark");
       option.addEventListener("click", () => {
         applyTheme(value);
         popover.close();
@@ -158,7 +222,68 @@ function mountThemeButton() {
       });
       list.appendChild(option);
     }
-    const popover = workbenchUI.popover({ anchor: button, content: list, role: "dialog", label: "主题", align: "start", focusFirst: true });
+    const popover = workbenchUI.popover({
+      anchor: button,
+      content: list,
+      role: "dialog",
+      label: t("shell.theme"),
+      align: "start",
+      focusFirst: true,
+    });
+  });
+}
+
+/* ---------- language ---------- */
+
+function languageLabel(locale) {
+  return locale === "zh-CN" ? t("shell.lang_zh") : t("shell.lang_en");
+}
+
+function applyLanguageButton() {
+  const button = document.getElementById("lang-btn");
+  if (!button) return;
+  button.innerHTML = workbenchUI.icon("globe");
+  const label = t("shell.language_value", { label: languageLabel(workbenchI18n.getLocale()) });
+  button.title = label;
+  button.setAttribute("aria-label", label);
+}
+
+function mountLanguageButton() {
+  const button = document.getElementById("lang-btn");
+  if (!button) return;
+  applyLanguageButton();
+  button.addEventListener("click", () => {
+    const current = workbenchI18n.getLocale();
+    const list = document.createElement("div");
+    list.className = "menu theme-menu";
+    for (const value of ["zh-CN", "en"]) {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.className = "menu-item theme-option";
+      option.dataset.localeValue = value;
+      option.setAttribute("role", "menuitemradio");
+      option.setAttribute("aria-checked", value === current ? "true" : "false");
+      option.innerHTML =
+        "<span>" +
+        workbenchUI.esc(languageLabel(value)) +
+        "</span>" +
+        workbenchUI.icon("check", "check-mark");
+      option.addEventListener("click", () => {
+        workbenchI18n.setLocale(value);
+        workbenchUI.announce(t("shell.language_changed", { label: languageLabel(value) }));
+        popover.close();
+        button.focus();
+      });
+      list.appendChild(option);
+    }
+    const popover = workbenchUI.popover({
+      anchor: button,
+      content: list,
+      role: "dialog",
+      label: t("shell.language"),
+      align: "start",
+      focusFirst: true,
+    });
   });
 }
 
@@ -169,15 +294,32 @@ function mountDataButton() {
     const content = document.createElement("div");
     content.className = "data-popover";
     content.innerHTML =
-      '<p class="data-title">清单文件</p>' +
-      '<p class="data-path mono">' + workbenchUI.esc(menuData.configPath || "未知") + "</p>" +
-      '<p class="data-note">仓库清单与目标分支存在这个本机 SQLite 文件里，页面和命令行共用。</p>' +
-      '<button type="button" class="btn ghost small" id="data-copy">' + workbenchUI.icon("copy") + "复制路径</button>";
-    const popover = workbenchUI.popover({ anchor: button, content: content, role: "dialog", label: "数据文件", align: "start" });
+      '<p class="data-title">' +
+      workbenchUI.esc(t("shell.data_title")) +
+      "</p>" +
+      '<p class="data-path mono">' +
+      workbenchUI.esc(menuData.configPath || t("shell.data_unknown")) +
+      "</p>" +
+      '<p class="data-note">' +
+      workbenchUI.esc(t("shell.data_note")) +
+      "</p>" +
+      '<button type="button" class="btn ghost small" id="data-copy">' +
+      workbenchUI.icon("copy") +
+      workbenchUI.esc(t("shell.data_copy")) +
+      "</button>";
+    const popover = workbenchUI.popover({
+      anchor: button,
+      content: content,
+      role: "dialog",
+      label: t("shell.data"),
+      align: "start",
+    });
     content.querySelector("#data-copy").addEventListener("click", async () => {
       const ok = await workbenchUI.copy(menuData.configPath || "");
       popover.close();
-      workbenchUI.toast(ok ? "路径已复制" : "复制失败，请手动选择", { tone: ok ? "success" : "danger" });
+      workbenchUI.toast(ok ? t("shell.data_copied") : t("shell.data_copy_failed"), {
+        tone: ok ? "success" : "danger",
+      });
     });
   });
 }

@@ -1,4 +1,4 @@
-"""Rocky Workbench 本机服务。只监听 127.0.0.1，页面和接口都从这里提供。"""
+"""Rocky Workbench local server. Listens on 127.0.0.1 only; serves pages and API."""
 
 from __future__ import annotations
 
@@ -82,7 +82,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         if path == "/api/repos/sync":
             names = body.get("names") or []
             if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
-                self._json({"message": "names 需要是仓库名列表"}, status=400)
+                self._json({"message": "names must be a list of repository names"}, status=400)
                 return
             self._stream(lambda send: self._run_sync(send, names))
             return
@@ -92,7 +92,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         if path == "/api/directories":
             directory = body.get("path")
             if not isinstance(directory, str):
-                self._json({"message": "需要目录路径"}, status=400)
+                self._json({"message": "path is required"}, status=400)
                 return
             self._mutate(lambda: create_directory(self.db_path, directory))
             return
@@ -102,20 +102,20 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             branch = body.get("branch")
             enabled = body.get("enabled", True)
             if not isinstance(directory_id, int) or not isinstance(name, str) or not isinstance(branch, str):
-                self._json({"message": "需要目录、项目和目标分支"}, status=400)
+                self._json({"message": "directoryId, name, and branch are required"}, status=400)
                 return
             if not isinstance(enabled, bool):
-                self._json({"message": "enabled 需要是布尔值"}, status=400)
+                self._json({"message": "enabled must be a boolean"}, status=400)
                 return
             self._mutate(lambda: create_repo(self.db_path, directory_id, name, branch, enabled))
             return
-        self._json({"message": "没有这个接口"}, status=404)
+        self._json({"message": "Not found"}, status=404)
 
     def do_PATCH(self) -> None:
         path, _query = self._split()
         prefix = "/api/repos/"
         if not path.startswith(prefix) or path == "/api/repos/status":
-            self._json({"message": "没有这个接口"}, status=404)
+            self._json({"message": "Not found"}, status=404)
             return
         repo_id = self._repo_id(unquote(path[len(prefix) :]))
         if repo_id is None:
@@ -126,18 +126,18 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             self._json({"message": str(exc)}, status=400)
             return
         if "branch" not in body and "enabled" not in body:
-            self._json({"message": "需要 branch 或 enabled"}, status=400)
+            self._json({"message": "branch or enabled is required"}, status=400)
             return
         branch = body.get("branch")
         enabled = body.get("enabled")
         if branch is not None and not isinstance(branch, str):
-            self._json({"message": "branch 需要是字符串"}, status=400)
+            self._json({"message": "branch must be a string"}, status=400)
             return
         if enabled is not None and not isinstance(enabled, bool):
-            self._json({"message": "enabled 需要是布尔值"}, status=400)
+            self._json({"message": "enabled must be a boolean"}, status=400)
             return
         if not OPERATIONS.acquire():
-            self._json({"message": "正在查看或同步，请等这一轮结束再改清单"}, status=409)
+            self._json({"message": "Status or sync in progress; wait for it to finish before editing the catalog"}, status=409)
             return
         try:
             spec = None
@@ -146,7 +146,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             if isinstance(enabled, bool):
                 spec = change_enabled(self.db_path, repo_id, enabled)
             if spec is None:
-                raise ConfigError("没有要改的内容")
+                raise ConfigError("Nothing to update")
             if spec.enabled and isinstance(branch, str):
                 rows = collect_status(self.db_path, [spec.name], fetch=False, jobs=1)
                 payload = outcome_payload(rows[0]) if rows else spec_payload(spec)
@@ -163,7 +163,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         path, _query = self._split()
         prefix = "/api/repos/"
         if not path.startswith(prefix) or path == "/api/repos/status":
-            self._json({"message": "没有这个接口"}, status=404)
+            self._json({"message": "Not found"}, status=404)
             return
         repo_id = self._repo_id(unquote(path[len(prefix) :]))
         if repo_id is None:
@@ -172,7 +172,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
 
     def _run_status(self, send, names: list[str], fetch: bool) -> None:
         if not OPERATIONS.acquire():
-            send({"type": "error", "message": "正在查看或同步，请等这一轮结束"})
+            send({"type": "error", "message": "Status or sync in progress; wait for it to finish"})
             return
         try:
             results = collect_status(
@@ -191,7 +191,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
 
     def _run_sync(self, send, names: list[str]) -> None:
         if not OPERATIONS.acquire():
-            send({"type": "error", "message": "正在查看或同步，请等这一轮结束"})
+            send({"type": "error", "message": "Status or sync in progress; wait for it to finish"})
             return
         try:
             results = collect_sync(
@@ -211,7 +211,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         try:
             directory = pick_directory(self.db_path)
         except ConfigError as exc:
-            status = 409 if str(exc) == "正在选择目录" else 400
+            status = 409 if str(exc) == "Folder picker already open" else 400
             self._json({"message": str(exc)}, status=status)
             return
         if directory is None:
@@ -227,7 +227,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
 
     def _mutate(self, editor) -> None:
         if not OPERATIONS.acquire():
-            self._json({"message": "正在查看或同步，请等这一轮结束再改清单"}, status=409)
+            self._json({"message": "Status or sync in progress; wait for it to finish before editing the catalog"}, status=409)
             return
         try:
             result = editor()
@@ -244,13 +244,13 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
 
     def _directory_id(self, text: str) -> int | None:
         if not text.isdigit():
-            self._json({"message": "目录不合法"}, status=400)
+            self._json({"message": "Invalid directory id"}, status=400)
             return None
         return int(text)
 
     def _repo_id(self, text: str) -> int | None:
         if not text.isdigit():
-            self._json({"message": "仓库不合法"}, status=400)
+            self._json({"message": "Invalid repository id"}, status=400)
             return None
         return int(text)
 
@@ -264,7 +264,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
 
     def _branches(self, directory_id: int, repo: str) -> None:
         if not repo or "/" in repo:
-            self._json({"message": "仓库名不合法"}, status=400)
+            self._json({"message": "Invalid repository name"}, status=400)
             return
         try:
             payload = branch_choices(self.db_path, directory_id, repo)
@@ -291,16 +291,16 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
     def _body(self) -> dict:
         length = int(self.headers.get("Content-Length", "0"))
         if length > 1_000_000:
-            raise ValueError("请求太大")
+            raise ValueError("Request body too large")
         raw = self.rfile.read(length) if length else b""
         if not raw:
             return {}
         try:
             data = json.loads(raw.decode("utf-8"))
         except json.JSONDecodeError as exc:
-            raise ValueError("请求不是 JSON") from exc
+            raise ValueError("Request body is not valid JSON") from exc
         if not isinstance(data, dict):
-            raise ValueError("请求需要是 JSON 对象")
+            raise ValueError("Request body must be a JSON object")
         return data
 
     def _json(self, payload: dict, status: int = 200) -> None:
@@ -355,19 +355,19 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
 def serve(host: str, port: int, db_path: Path) -> None:
     adopt_legacy_db(db_path)
     if host not in {"127.0.0.1", "localhost", "::1"}:
-        raise SystemExit("Rocky Workbench 只监听本机地址")
+        raise SystemExit("Rocky Workbench binds to localhost only")
     WorkbenchHandler.db_path = db_path.resolve()
     try:
         server = ThreadingHTTPServer((host, port), WorkbenchHandler)
     except OSError as exc:
-        raise SystemExit(f"无法在 {host}:{port} 启动：{exc}") from exc
+        raise SystemExit(f"Could not start on {host}:{port}: {exc}") from exc
     url = f"http://{host}:{port}/"
-    print(f"Rocky Workbench 已打开 {url}", flush=True)
-    print("按 Ctrl+C 停止", flush=True)
+    print(f"Rocky Workbench listening at {url}", flush=True)
+    print("Press Ctrl+C to stop", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\n已停止", flush=True)
+        print("\nStopped", flush=True)
     finally:
         server.server_close()
 

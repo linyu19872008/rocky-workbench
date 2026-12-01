@@ -85,12 +85,12 @@ class GitSafetyTest(unittest.TestCase):
         self.assertEqual(first.kind, "updated")
         second = sync_one(spec(self.tmp, "behind", None))
         self.assertEqual(second.kind, "uptodate")
-        self.assertEqual(second.detail, "已是最新")
+        self.assertEqual(second.detail, "Up to date")
 
     def test_dirty_worktree_is_left_untouched(self):
         outcome = sync_one(spec(self.tmp, "dirty", None))
         self.assertEqual(outcome.kind, "skipped")
-        self.assertIn("本地改动", outcome.detail)
+        self.assertIn("local change", outcome.detail)
         self.assertEqual((self.dirty / "a.txt").read_text(encoding="utf-8"), "local edit\n")
         self.assertEqual(branch_of(self.dirty), "prod_21")
 
@@ -98,7 +98,7 @@ class GitSafetyTest(unittest.TestCase):
         before = branch_of(self.split)
         outcome = sync_one(spec(self.tmp, "split", "test_21"))
         self.assertEqual(outcome.kind, "failed")
-        self.assertIn("没有切换", outcome.detail)
+        self.assertIn("not switching", outcome.detail)
         self.assertEqual(branch_of(self.split), before)
         self.assertEqual((self.split / "a.txt").read_text(encoding="utf-8"), "base\n")
 

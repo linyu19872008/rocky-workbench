@@ -1,11 +1,11 @@
-"""侧栏菜单。新功能在这里登记一项，并加上自己的页面脚本。"""
+"""Sidebar menus. Register new features here with their page script."""
 
 from __future__ import annotations
 
 MENUS = (
     {
         "id": "repos",
-        "label": "仓库同步",
+        "label": "Repo sync",
         "href": "#/repos",
     },
 )

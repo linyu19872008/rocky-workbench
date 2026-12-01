@@ -1,4 +1,4 @@
-"""命令行入口。python3 -m workbench 转到这里。"""
+"""CLI entry point. python3 -m workbench delegates here."""
 
 from __future__ import annotations
 
@@ -35,19 +35,22 @@ def print_status(results: list[Outcome]) -> None:
     ordered = sorted(results, key=lambda outcome: outcome.spec.order)
     index = 0
     while index < len(ordered):
-        target = ordered[index].target or "无法确定目标"
+        target = ordered[index].target or "unknown target"
         run: list[Outcome] = []
-        while index < len(ordered) and (ordered[index].target or "无法确定目标") == target:
+        while index < len(ordered) and (ordered[index].target or "unknown target") == target:
             run.append(ordered[index])
             index += 1
-        print(f"\n{target}    {len(run)} 个")
-        print(f"  {pad('仓库', 26)}{pad('当前', 24)}说明")
+        print(f"\n{target}    {len(run)} repo(s)")
+        print(f"  {pad('Repository', 26)}{pad('Current', 24)}Details")
         for outcome in run:
             print(f"  {pad(outcome.spec.name, 26)}{pad(outcome.current, 24)}{outcome.detail}")
     switch = sum(1 for outcome in results if outcome.will_switch)
     skip = sum(1 for outcome in results if outcome.will_skip)
     failed = sum(1 for outcome in results if outcome.kind == "failed")
-    print(f"\n共 {len(results)} 个仓库，将切换 {switch} 个，同步会跳过 {skip} 个，无法访问或配置有误 {failed} 个")
+    print(
+        f"\n{len(results)} repo(s): {switch} will switch, "
+        f"{skip} sync skipped, {failed} inaccessible or misconfigured"
+    )
 
 
 def print_sync_summary(results: list[Outcome]) -> None:
@@ -58,21 +61,21 @@ def print_sync_summary(results: list[Outcome]) -> None:
         counts.append(f"{label} {len(items)}")
         if not items:
             continue
-        print(f"{label}（{len(items)}）")
+        print(f"{label} ({len(items)})")
         for outcome in items:
             extra = f"    {outcome.detail}" if outcome.detail else ""
             print(f"  {outcome.spec.name}{extra}")
         print()
-    print("，".join(counts))
+    print(", ".join(counts))
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="rocky-workbench",
-        description="Rocky Workbench：按清单切换各仓库的目标分支，并只做快进拉取。",
+        description="Rocky Workbench: switch repos to target branches and fast-forward pull only.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "示例:\n"
+            "Examples:\n"
             "  python3 -m workbench status\n"
             "  python3 -m workbench status api-mall-v2\n"
             "  python3 -m workbench status --no-fetch\n"
@@ -80,28 +83,28 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "  python3 -m workbench sync api-mall-v2 vue-manage\n"
             "  python3 -m workbench serve\n"
             "\n"
-            "Python 包名仍是 workbench，所以命令用 python3 -m workbench。\n"
-            "清单在 data/workbench.db。每条记录有自己的目标分支。\n"
-            "分支写 stay 表示停在当前分支，只做快进拉取。\n"
-            "有本地改动、正在合并或变基的仓库会跳过。\n"
-            "本地提交和远端分叉时会停下来，不会自动合并，也不会覆盖工作区。"
+            "The Python package is still named workbench, so use python3 -m workbench.\n"
+            "Catalog lives in data/workbench.db. Each row has its own target branch.\n"
+            "Set branch to stay to remain on the current branch and only fast-forward.\n"
+            "Repos with local changes or in-progress merge/rebase are skipped.\n"
+            "Diverged local and remote histories stop sync — no auto-merge or worktree overwrite."
         ),
     )
-    parser.add_argument("--db", type=Path, default=default_db_path(), help="清单数据库，默认是 data/workbench.db")
+    parser.add_argument("--db", type=Path, default=default_db_path(), help="Catalog database (default: data/workbench.db)")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    status = sub.add_parser("status", help="查看当前分支和目标分支，不切换、不合并")
-    status.add_argument("names", nargs="*", help="仓库名，不写就是全部启用的仓库")
-    status.add_argument("--jobs", type=int, default=DEFAULT_JOBS, help=f"同时访问远端的仓库数，默认 {DEFAULT_JOBS}")
-    status.add_argument("--no-fetch", action="store_true", help="不访问远端，只用本地已有的 origin 记录")
+    status = sub.add_parser("status", help="Show current and target branches without switching or merging")
+    status.add_argument("names", nargs="*", help="Repository names; omit for all enabled repos")
+    status.add_argument("--jobs", type=int, default=DEFAULT_JOBS, help=f"Parallel remote fetches (default {DEFAULT_JOBS})")
+    status.add_argument("--no-fetch", action="store_true", help="Skip remote; use local origin refs only")
 
-    sync = sub.add_parser("sync", help="切到目标分支并快进更新")
-    sync.add_argument("names", nargs="*", help="仓库名，不写就是全部启用的仓库")
-    sync.add_argument("--jobs", type=int, default=DEFAULT_JOBS, help=f"同时处理的仓库数，默认 {DEFAULT_JOBS}")
+    sync = sub.add_parser("sync", help="Switch to target branch and fast-forward update")
+    sync.add_argument("names", nargs="*", help="Repository names; omit for all enabled repos")
+    sync.add_argument("--jobs", type=int, default=DEFAULT_JOBS, help=f"Parallel repos to process (default {DEFAULT_JOBS})")
 
-    serve = sub.add_parser("serve", help="打开本机 Rocky Workbench 页面")
-    serve.add_argument("--host", default="127.0.0.1", help="监听地址，默认只对本机开放")
-    serve.add_argument("--port", type=int, default=8765, help="端口，默认 8765")
+    serve = sub.add_parser("serve", help="Start local Rocky Workbench web UI")
+    serve.add_argument("--host", default="127.0.0.1", help="Bind address (localhost only by default)")
+    serve.add_argument("--port", type=int, default=8765, help="Port (default 8765)")
     return parser.parse_args(argv)
 
 
@@ -109,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     adopt_legacy_db(args.db)
     if getattr(args, "jobs", 1) < 1:
-        die("--jobs 至少为 1")
+        die("--jobs must be at least 1")
     if args.command == "serve":
         from workbench.server import serve
 
@@ -123,14 +126,14 @@ def main(argv: list[str] | None = None) -> int:
         die(str(exc))
 
     if args.command == "status":
-        scope = "（不访问远端）" if args.no_fetch else ""
-        print(f"查看 {len(specs)} 个仓库{scope}", flush=True)
+        scope = " (no fetch)" if args.no_fetch else ""
+        print(f"Checking {len(specs)} repo(s){scope}", flush=True)
         progress = "quiet" if args.no_fetch else "status"
         results = _run_cli(specs, args.jobs, lambda spec: status_one(spec, fetch=not args.no_fetch), progress)
         print_status(results)
         return 0
 
-    print(f"开始同步 {len(specs)} 个仓库，最多 {args.jobs} 个同时进行", flush=True)
+    print(f"Syncing {len(specs)} repo(s), up to {args.jobs} in parallel", flush=True)
     results = _run_cli(specs, args.jobs, sync_one, "sync")
     print_sync_summary(results)
     if any(outcome.kind in {"missing", "failed"} for outcome in results):
@@ -146,7 +149,7 @@ def _run_cli(specs, jobs: int, worker, progress: str) -> list[Outcome]:
         nonlocal done
         done += 1
         if progress == "sync":
-            label = dict(KINDS).get(outcome.kind, "失败")
+            label = dict(KINDS).get(outcome.kind, "Failed")
             suffix = f"  {outcome.detail}" if outcome.detail else ""
             print(f"{pad(label, 8)}{pad(outcome.spec.name, 26)}{suffix}", flush=True)
         elif progress == "status":

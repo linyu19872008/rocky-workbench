@@ -1,4 +1,4 @@
-"""给命令行和页面共用的状态、同步和改分支。"""
+"""Shared status, sync, and branch changes for CLI and web."""
 
 from __future__ import annotations
 
@@ -34,12 +34,12 @@ from workbench.repos.git import (
 DEFAULT_JOBS = 6
 
 KINDS = (
-    ("uptodate", "已是最新"),
-    ("updated", "已更新"),
-    ("switched", "已切换"),
-    ("skipped", "已跳过"),
-    ("missing", "无此分支"),
-    ("failed", "失败"),
+    ("uptodate", "Up to date"),
+    ("updated", "Updated"),
+    ("switched", "Switched"),
+    ("skipped", "Skipped"),
+    ("missing", "Branch missing"),
+    ("failed", "Failed"),
 )
 
 
@@ -54,9 +54,9 @@ def select_specs(specs: list[RepoSpec], names: list[str]) -> list[RepoSpec]:
     for name in names:
         matched = by_repo.get(name)
         if not matched:
-            raise ConfigError(f"清单里没有 {name}")
+            raise ConfigError(f"Not in catalog: {name}")
         if len(matched) > 1:
-            raise ConfigError(f"{name} 出现在多个目录里")
+            raise ConfigError(f"{name} appears in multiple directories")
         spec = matched[0]
         if spec.id not in seen:
             seen.add(spec.id)
@@ -79,9 +79,9 @@ def run_all(
             try:
                 outcome = future.result()
             except subprocess.TimeoutExpired:
-                outcome = invalid_repo(spec, "超时")
+                outcome = invalid_repo(spec, "Timed out", detail_code="timeout")
             except Exception as exc:
-                outcome = invalid_repo(spec, str(exc))
+                outcome = invalid_repo(spec, str(exc), detail_code="failed")
             results.append(outcome)
             if on_result is not None:
                 on_result(outcome)
@@ -141,7 +141,7 @@ class FolderCancelled(Exception):
 
 
 _FOLDER_PICK = threading.Lock()
-_FOLDER_PROMPT = "选择代码所在的目录"
+_FOLDER_PROMPT = "Select the directory that contains your code"
 
 
 def folder_script(default: str | None = None) -> str:
@@ -158,19 +158,19 @@ def choose_folder(default: str | None = None, runner: Callable | None = None) ->
         error = (result.stderr or "").strip()
         if "User canceled" in error or "-128" in error:
             raise FolderCancelled()
-        raise ConfigError(error or "无法打开文件夹窗口")
+        raise ConfigError(error or "Could not open folder picker")
     path = (result.stdout or "").strip()
     if path.endswith("/") and path != "/":
         path = path[:-1]
     if not path:
-        raise ConfigError("没有选到目录")
+        raise ConfigError("No directory selected")
     return path
 
 
 def pick_directory(db_path: Path, chooser: Callable[[str | None], str] | None = None):
-    """打开系统文件夹窗口。取消时返回 None，不写清单。"""
+    """Open a system folder picker. On cancel, return None without writing the catalog."""
     if not _FOLDER_PICK.acquire(blocking=False):
-        raise ConfigError("正在选择目录")
+        raise ConfigError("Folder picker already open")
     choose = chooser or choose_folder
     try:
         directories = list_directories(db_path)
@@ -199,12 +199,14 @@ def outcome_payload(outcome: Outcome) -> dict:
     payload.update(
         {
             "current": outcome.current,
-            "target": "保持当前" if outcome.spec.keeps_current else outcome.target,
+            "target": "keep current" if outcome.spec.keeps_current else outcome.target,
             "detail": detail,
+            "detail_code": outcome.detail_code,
+            "detail_args": outcome.detail_args,
             "kind": outcome.kind,
             "switching": switching,
             "dirty": outcome.will_skip,
-            "behind": "落后" in detail,
+            "behind": outcome.behind,
             "failed": outcome.kind in {"failed", "missing"},
         }
     )
@@ -231,8 +233,10 @@ def spec_payload(spec: RepoSpec) -> dict:
         "order": spec.order,
         "branch": spec.branch,
         "current": "",
-        "target": "保持当前" if spec.keeps_current else spec.branch,
-        "detail": "未刷新",
+        "target": "keep current" if spec.keeps_current else spec.branch,
+        "detail": "Not checked yet",
+        "detail_code": "unchecked",
+        "detail_args": None,
         "kind": "pending",
         "switching": False,
         "dirty": False,
@@ -242,12 +246,12 @@ def spec_payload(spec: RepoSpec) -> dict:
 
 
 def available_repos(db_path: Path, directory_id: int) -> dict:
-    """这个目录里还没写入清单的 git 仓库。"""
+    """Git repos under this directory that are not yet in the catalog."""
     ensure_ready(db_path)
     directories = {item.id: item for item in list_directories(db_path)}
     directory = directories.get(directory_id)
     if directory is None:
-        raise ConfigError("没有这个目录")
+        raise ConfigError("Directory not found")
     taken = {spec.name for spec in list_repos(db_path) if spec.directory_id == directory_id}
     repos = []
     if os.path.isdir(directory.path):
@@ -261,19 +265,19 @@ def available_repos(db_path: Path, directory_id: int) -> dict:
 
 
 def branch_choices(db_path: Path, directory_id: int, repo: str) -> dict:
-    """本地和已有的 origin 分支，不访问远端。"""
+    """Local and cached origin branches; does not fetch remote."""
     name = check_repo_name(repo)
     ensure_ready(db_path)
     directories = {item.id: item for item in list_directories(db_path)}
     directory = directories.get(directory_id)
     if directory is None:
-        raise ConfigError("没有这个目录")
+        raise ConfigError("Directory not found")
     path = os.path.join(directory.path, name)
     if not is_git_repo(path):
-        raise ConfigError(f"找不到仓库 {name}")
+        raise ConfigError(f"Repository not found: {name}")
     result = git(path, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes/origin")
     if result.returncode != 0:
-        raise ConfigError(last_line(result.stderr) or "无法读取分支")
+        raise ConfigError(last_line(result.stderr) or "Could not list branches")
     branches: list[str] = []
     seen: set[str] = set()
     for line in result.stdout.splitlines():
@@ -309,7 +313,7 @@ def summary_payload(results: list[Outcome]) -> dict:
 
 
 class OperationLock:
-    """同时只跑一次查看或同步，避免两批 git 命令叠在同一仓库上。"""
+    """Allow only one status or sync run at a time to avoid overlapping git on the same repo."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()

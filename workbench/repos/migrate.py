@@ -44,21 +44,21 @@ def apply_migrations(conn: sqlite3.Connection, *, root: Path | None = None) -> N
             conn.commit()
         except Exception as exc:
             conn.rollback()
-            raise ConfigError(f"数据库迁移失败（{name}）: {exc}") from exc
+            raise ConfigError(f"Migration failed ({name}): {exc}") from exc
 
 
 def _pending_migrations(directory: Path, applied: set[int]) -> list[tuple[int, str, Path]]:
     if not directory.is_dir():
-        raise ConfigError(f"找不到迁移目录: {directory}")
+        raise ConfigError(f"Migration directory not found: {directory}")
     items: list[tuple[int, str, Path]] = []
     seen: set[int] = set()
     for path in sorted(directory.glob("*.sql")):
         match = _MIGRATION_NAME.match(path.name)
         if match is None:
-            raise ConfigError(f"迁移文件名不合法: {path.name}（需要 NNN_name.sql）")
+            raise ConfigError(f"Invalid migration filename: {path.name} (expected NNN_name.sql)")
         version = int(match.group(1))
         if version in seen:
-            raise ConfigError(f"迁移版本号重复: {version}")
+            raise ConfigError(f"Duplicate migration version: {version}")
         seen.add(version)
         if version not in applied:
             items.append((version, path.name, path))

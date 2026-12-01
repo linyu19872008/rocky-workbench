@@ -1,4 +1,4 @@
-"""清单存在本机 SQLite。"""
+"""Catalog stored in local SQLite."""
 
 from __future__ import annotations
 
@@ -63,18 +63,18 @@ def add_repo(db_path: Path, directory_id: int, name: str, branch: str, enabled: 
     with _session(db_path) as conn:
         directory = conn.execute("SELECT id, path FROM directories WHERE id = ?", (directory_id,)).fetchone()
         if directory is None:
-            raise ConfigError("没有这个目录")
+            raise ConfigError("Directory not found")
         taken = conn.execute(
             "SELECT id FROM repos WHERE directory_id = ? AND name = ?",
             (directory_id, name),
         ).fetchone()
         if taken is not None:
-            raise ConfigError(f"{name} 已经在清单里")
+            raise ConfigError(f"{name} is already in the catalog")
         repo_path = os.path.join(directory["path"], name)
         if not os.path.isdir(repo_path):
-            raise ConfigError(f"目录里没有 {name}")
+            raise ConfigError(f"No directory named {name}")
         if not os.path.exists(os.path.join(repo_path, ".git")):
-            raise ConfigError(f"{name} 不是 git 仓库")
+            raise ConfigError(f"{name} is not a git repository")
         position = conn.execute("SELECT COALESCE(MAX(position), -1) + 1 AS next FROM repos").fetchone()["next"]
         cursor = conn.execute(
             """
@@ -92,7 +92,7 @@ def set_branch(db_path: Path, repo_id: int, branch: str) -> RepoSpec:
     with _session(db_path) as conn:
         found = conn.execute("SELECT id FROM repos WHERE id = ?", (repo_id,)).fetchone()
         if found is None:
-            raise ConfigError("清单里没有这个仓库")
+            raise ConfigError("Repository not found in catalog")
         conn.execute("UPDATE repos SET branch = ? WHERE id = ?", (branch, repo_id))
         return _load(conn, repo_id)
 
@@ -101,28 +101,28 @@ def set_enabled(db_path: Path, repo_id: int, enabled: bool) -> RepoSpec:
     with _session(db_path) as conn:
         found = conn.execute("SELECT id FROM repos WHERE id = ?", (repo_id,)).fetchone()
         if found is None:
-            raise ConfigError("清单里没有这个仓库")
+            raise ConfigError("Repository not found in catalog")
         conn.execute("UPDATE repos SET enabled = ? WHERE id = ?", (1 if enabled else 0, repo_id))
         return _load(conn, repo_id)
 
 
 def remove_repo(db_path: Path, repo_id: int) -> None:
-    """从清单去掉一条已停用的记录。不删除磁盘上的仓库，也不删除所属目录。"""
+    """Remove a paused catalog entry. Does not delete files on disk or the parent directory."""
     with _session(db_path) as conn:
         found = conn.execute("SELECT id, enabled FROM repos WHERE id = ?", (repo_id,)).fetchone()
         if found is None:
-            raise ConfigError("清单里没有这个仓库")
+            raise ConfigError("Repository not found in catalog")
         if found["enabled"]:
-            raise ConfigError("先停用再移除")
+            raise ConfigError("Disable the repo before removing it")
         conn.execute("DELETE FROM repos WHERE id = ?", (repo_id,))
 
 
 def _existing_dir(path: str) -> str:
     if not isinstance(path, str) or not path.strip():
-        raise ConfigError("目录不能为空")
+        raise ConfigError("Directory path cannot be empty")
     resolved = str(Path(path).expanduser().resolve())
     if not os.path.isdir(resolved):
-        raise ConfigError(f"目录不存在: {resolved}")
+        raise ConfigError(f"Directory does not exist: {resolved}")
     return resolved
 
 
@@ -161,7 +161,7 @@ def _load(conn: sqlite3.Connection, repo_id: int) -> RepoSpec:
         (repo_id,),
     ).fetchone()
     if row is None:
-        raise ConfigError("清单里没有这个仓库")
+        raise ConfigError("Repository not found in catalog")
     return _spec(row)
 
 

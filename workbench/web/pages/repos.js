@@ -1,23 +1,29 @@
-/* 仓库同步页：分组列表、检查/同步回执、新增抽屉、分支编辑、键盘与无障碍。 */
+/* Repo sync page: grouped list, check/sync, add sheet, branch editor. */
 (function () {
   "use strict";
 
   const UI = window.workbenchUI;
   const esc = UI.esc;
   const icon = UI.icon;
+  const I18n = window.workbenchI18n;
+  const t = (...a) => I18n.t(...a);
+  const VERB_CHECK = "check";
+  const VERB_SYNC = "sync";
+  const LOCK_BUSY_MSG = "Status or sync in progress; wait for it to finish";
+
 
   const FILTERS = [
-    ["all", "全部"],
-    ["attention", "需处理"],
-    ["failed", "失败"],
-    ["dirty", "有改动"],
-    ["switching", "将切换"],
-    ["behind", "落后"],
+    ["all", "repos.filter_all"],
+    ["attention", "repos.filter_attention"],
+    ["failed", "repos.filter_failed"],
+    ["dirty", "repos.filter_dirty"],
+    ["switching", "repos.filter_switch"],
+    ["behind", "repos.filter_behind"],
   ];
 
+
   const LAST_CHECK_KEY = "workbench-last-check";
-  const GROUP_LABEL = { attention: "需要注意", aligned: "已对齐" };
-  const ATTENTION_RANK = { failed: 0, missing: 0, dirty: 1, switching: 2, behind: 3, pending: 4 };
+    const ATTENTION_RANK = { failed: 0, missing: 0, dirty: 1, switching: 2, behind: 3, pending: 4 };
 
   const S = {
     directories: [],
@@ -85,14 +91,20 @@
     };
     els.checkToggle.innerHTML = icon("chevron-down");
     bind();
+    if (!S._localeBound) {
+      S._localeBound = true;
+      window.addEventListener("workbench-localechange", onLocaleChange);
+    }
     S.lastChecked = readLastChecked();
     S.relTimer = window.setInterval(() => {
       if (!S.busy) renderStatusLine();
     }, 30000);
+    refreshShellI18n();
     load();
   }
 
   function unmount() {
+    window.removeEventListener("workbench-localechange", onLocaleChange);
     if (S.controller) S.controller.abort();
     if (S.runTimer) window.clearInterval(S.runTimer);
     if (S.relTimer) window.clearInterval(S.relTimer);
@@ -103,46 +115,87 @@
     if (S.sheetModal) S.sheetModal.close();
   }
 
+
+  function refreshShellI18n() {
+    if (!root) return;
+    const title = root.querySelector("#page-title");
+    if (title) title.textContent = t("repos.title");
+    const checkLabel = els.checkBtn && els.checkBtn.querySelector(".btn-label");
+    if (checkLabel) checkLabel.textContent = t("repos.check");
+    if (els.checkToggle) els.checkToggle.setAttribute("aria-label", t("repos.check_menu"));
+    if (els.addBtn) {
+      els.addBtn.setAttribute("aria-label", t("repos.add_title"));
+      els.addBtn.setAttribute("title", t("repos.add_title"));
+      const lb = els.addBtn.querySelector(".btn-label");
+      if (lb) lb.textContent = t("repos.add");
+    }
+    if (els.tabs) els.tabs.setAttribute("aria-label", t("repos.dirs"));
+    if (els.search) {
+      els.search.placeholder = t("repos.search");
+      els.search.setAttribute("aria-label", t("repos.search"));
+    }
+    if (els.filters) els.filters.setAttribute("aria-label", t("repos.filters"));
+    if (els.progress) els.progress.setAttribute("aria-label", t("repos.progress"));
+    if (els.stopBtn) {
+      els.stopBtn.textContent = t("repos.stop_wait");
+      els.stopBtn.setAttribute("title", t("repos.stop_wait_title"));
+    }
+    const selText = root.querySelector(".selection-text");
+    if (selText && els.selectionCount) {
+      const n = els.selectionCount.textContent || "0";
+      selText.innerHTML = t("repos.selected_html", { n: n });
+      els.selectionCount = root.querySelector("#selected-count");
+    }
+    if (els.selectionClear) els.selectionClear.textContent = t("repos.clear_selection");
+    if (!S.run && els.runLabel) els.runLabel.textContent = t("repos.running");
+  }
+
+  function onLocaleChange() {
+    if (!root) return;
+    refreshShellI18n();
+    renderAll();
+  }
+
   function shellHTML() {
     return `
       <section class="panel" aria-labelledby="page-title">
         <header class="panel-head">
           <div class="head-row">
             <div class="head-title">
-              <h1 id="page-title">仓库同步</h1>
-              <p class="status-line" id="status-line">正在加载清单…</p>
+              <h1 id="page-title">${t("repos.title")}</h1>
+              <p class="status-line" id="status-line">${t("repos.loading_catalog")}</p>
             </div>
             <div class="head-actions">
               <div class="split-btn">
                 <button type="button" class="btn ghost split-main" id="check-btn">
-                  <span class="btn-label">检查更新</span>
+                  <span class="btn-label">${t("repos.check")}</span>
                 </button>
-                <button type="button" class="btn ghost split-toggle" id="check-toggle" aria-label="选择检查方式" aria-haspopup="menu"></button>
+                <button type="button" class="btn ghost split-toggle" id="check-toggle" aria-label="${t("repos.check_menu")}" aria-haspopup="menu"></button>
               </div>
-              <button type="button" class="btn ghost" id="add-btn" aria-label="新增仓库" title="新增仓库">${icon("plus")}<span class="btn-label">新增</span></button>
-              <button type="button" class="btn primary" id="sync-btn">同步</button>
+              <button type="button" class="btn ghost" id="add-btn" aria-label="${t("repos.add_title")}" title="${t("repos.add_title")}">${icon("plus")}<span class="btn-label">${t("repos.add")}</span></button>
+              <button type="button" class="btn primary" id="sync-btn">${t("repos.sync_default")}</button>
             </div>
           </div>
           <div class="toolbar">
-            <div class="dir-tabs" id="dir-tabs" role="tablist" aria-label="代码目录"></div>
+            <div class="dir-tabs" id="dir-tabs" role="tablist" aria-label="${t("repos.dirs")}"></div>
             <label class="search">
               ${icon("search", "search-icon")}
-              <input id="search" type="search" placeholder="搜索仓库或分支" aria-label="搜索仓库或分支" autocomplete="off" spellcheck="false">
+              <input id="search" type="search" placeholder="${t("repos.search")}" aria-label="${t("repos.search")}" autocomplete="off" spellcheck="false">
             </label>
           </div>
-          <div class="filters" id="filters" role="group" aria-label="按状态筛选"></div>
+          <div class="filters" id="filters" role="group" aria-label="${t("repos.filters")}"></div>
           <div class="run-bar" id="run-bar" hidden>
-            <span class="run-state"><span class="spinner" aria-hidden="true"></span><span id="run-label">正在处理…</span></span>
-            <div class="progress" id="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="操作进度"><div class="progress-fill" id="progress-fill"></div></div>
-            <button type="button" class="btn quiet small" id="stop-btn" title="停止等待本页的进度；后台操作可能仍在进行">停止等待</button>
+            <span class="run-state"><span class="spinner" aria-hidden="true"></span><span id="run-label">${t("repos.running")}</span></span>
+            <div class="progress" id="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="${t("repos.progress")}"><div class="progress-fill" id="progress-fill"></div></div>
+            <button type="button" class="btn quiet small" id="stop-btn" title="${t("repos.stop_wait_title")}">${t("repos.stop_wait")}</button>
           </div>
         </header>
         <div class="panel-scroll" id="panel-scroll" tabindex="-1"></div>
         <footer class="selection-bar" id="selection-bar" hidden>
-          <p class="selection-text">已选 <b id="selected-count">0</b> 个仓库</p>
+          <p class="selection-text">${t("repos.selected_html", { n: "0" })}</p>
           <div class="selection-actions">
-            <button type="button" class="btn quiet small" id="selection-clear">清除选择</button>
-            <button type="button" class="btn primary small" id="selection-sync">同步所选</button>
+            <button type="button" class="btn quiet small" id="selection-clear">${t("repos.clear_selection")}</button>
+            <button type="button" class="btn primary small" id="selection-sync">${t("repos.sync_selected_label")}</button>
           </div>
         </footer>
       </section>
@@ -157,10 +210,10 @@
       const names = currentRows().map((row) => row.name);
       UI.menu({
         anchor: els.checkToggle,
-        label: "检查方式",
+        label: t("repos.check_mode"),
         items: [
-          { label: "仅检查本地（不访问网络）", icon: "check", onClick: () => runStatus(names, { fetchRemote: false }) },
-          { label: "同时拉取远端（会访问网络）", icon: "sync", onClick: () => runStatus(names, { fetchRemote: true }) },
+          { label: t("repos.check_local"), icon: "check", onClick: () => runStatus(names, { fetchRemote: false }) },
+          { label: t("repos.check_fetch"), icon: "sync", onClick: () => runStatus(names, { fetchRemote: true }) },
         ],
       });
     });
@@ -188,11 +241,11 @@
     try {
       const response = await fetch("/api/repos");
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.message || "清单无法读取");
+      if (!response.ok) throw new Error(data.message || t("repos.catalog_failed"));
       applyCatalog(data);
       S.loaded = true;
     } catch (error) {
-      S.error = error.message || "清单无法读取";
+      S.error = error.message || t("repos.catalog_failed");
     } finally {
       S.loading = false;
       renderAll();
@@ -209,7 +262,8 @@
       if (old.branch !== row.branch) {
         return Object.assign({}, row, {
           current: old.current,
-          detail: "未刷新",
+          detail: "Not checked yet",
+          detail_code: "unchecked",
           kind: "pending",
           switching: false,
           behind: false,
@@ -249,7 +303,7 @@
   async function requestJSON(url, options) {
     const response = await fetch(url, options);
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.message || "请求没有完成");
+    if (!response.ok) throw new Error(data.message || t("repos.request_failed"));
     return data;
   }
 
@@ -293,11 +347,14 @@
   }
 
   function isPending(row) {
-    return row.detail === "未刷新" || row.kind === "pending";
+    return row.kind === "pending" || row.detail_code === "unchecked";
   }
 
-  function isUpToDate(row) {
-    return row.detail === "已是最新" || row.detail === "一致";
+  function isAligned(row) {
+    if (row.kind === "uptodate") return true;
+    const code = row.detail_code;
+    if (code === "up_to_date" || code === "in_sync") return true;
+    return Boolean(!row.failed && !row.dirty && !row.switching && !row.behind && !isPending(row));
   }
 
   function needsAttention(row) {
@@ -343,40 +400,61 @@
   }
 
   function branchLabel(row) {
-    return row.target || row.branch || "—";
+    const label = I18n.formatTarget(row);
+    return label || row.target || row.branch || "—";
   }
 
   function humanDetail(row) {
-    const detail = String(row.detail || "").trim();
-    if (!detail || detail === "未刷新") return "未检查";
-    if (detail === "一致" || detail === "已是最新") return "已最新";
-    return detail
-      .replace(/有 (\d+) 处本地改动，同步会跳过/, "有 $1 处未提交改动 · 会跳过")
-      .replace(/分叉：领先 (\d+)，落后 (\d+)/, "已分叉 · 领先 $1 / 落后 $2");
+    if (isPending(row)) return t("repos.not_checked");
+    if (isAligned(row) && (row.kind === "uptodate" || row.detail_code === "up_to_date" || row.detail_code === "in_sync")) {
+      return t("repos.up_to_date_short");
+    }
+    return I18n.formatDetail(row);
+  }
+
+  function groupLabel(group) {
+    if (group === "attention") return t("repos.group_attention");
+    if (group === "aligned") return t("repos.group_aligned");
+    return group;
+  }
+
+  function verbLabel(verb) {
+    return verb === VERB_SYNC ? t("repos.verb_sync") : t("repos.verb_check");
+  }
+
+  function isLockBusyMessage(message) {
+    return message === LOCK_BUSY_MSG;
   }
 
   function statusOf(row) {
     if (row._running) {
-      return { tone: "accent", icon: "spinner", text: (S.run && S.run.verb) || "处理中" };
+      return { tone: "accent", icon: "spinner", text: (S.run && verbLabel(S.run.verb)) || t("repos.running") };
     }
     if (row.failed) {
-      return { tone: "danger", icon: "alert", text: humanDetail(row), title: row.detail };
+      return { tone: "danger", icon: "alert", text: humanDetail(row), title: I18n.formatDetail(row) };
     }
     if (isPending(row)) {
-      return { tone: "muted", icon: "dot", text: "未检查" };
+      return { tone: "muted", icon: "dot", text: t("repos.not_checked") };
     }
     if (row.dirty) {
-      return { tone: "warn", icon: "dot", text: humanDetail(row), title: row.detail };
+      return { tone: "warn", icon: "dot", text: humanDetail(row), title: I18n.formatDetail(row) };
     }
     if (row.switching) {
-      const diff = row.current && row.current !== branchLabel(row) ? "（当前 " + row.current + "）" : "";
-      return { tone: "accent", icon: "arrow-right", text: "将切到 " + branchLabel(row) + diff };
+      const diff = row.current && row.current !== branchLabel(row)
+        ? " " + t("repos.on_branch_now", { branch: row.current })
+        : "";
+      return {
+        tone: "accent",
+        icon: "arrow-right",
+        text: t("repos.will_switch_to", { branch: branchLabel(row) }) + diff,
+        title: I18n.formatDetail(row),
+      };
     }
     if (row.behind) {
       return { tone: "warn", icon: "arrow-down", text: humanDetail(row) };
     }
-    if (isUpToDate(row)) {
-      return { tone: "success", icon: "check", text: "已最新" };
+    if (isAligned(row) && !row.switching && !row.behind && !row.dirty && !row.failed) {
+      return { tone: "success", icon: "check", text: humanDetail(row), title: I18n.formatDetail(row) };
     }
     return { tone: "muted", icon: "dot", text: humanDetail(row) };
   }
@@ -395,9 +473,9 @@
   function primaryAction(row) {
     if (row._running) return "";
     let action = null;
-    if (isPending(row)) action = { label: "检查", attr: "data-check-one" };
-    else if (row.failed) action = { label: "重试", attr: "data-retry" };
-    else if (row.behind || row.switching) action = { label: "同步", attr: "data-sync" };
+    if (isPending(row)) action = { label: t("repos.check_one"), attr: "data-check-one" };
+    else if (row.failed) action = { label: t("repos.retry"), attr: "data-retry" };
+    else if (row.behind || row.switching) action = { label: t("repos.sync_one"), attr: "data-sync" };
     if (!action) return "";
     return '<button type="button" class="btn quiet small row-primary" ' + action.attr + '="' + esc(row.name) + '"' + (S.busy ? " disabled" : "") + ">" + action.label + "</button>";
   }
@@ -406,12 +484,12 @@
     const selected = S.selected.has(row.name);
     return (
       '<tr class="repo-row' + (selected ? " is-selected" : "") + '" data-id="' + row.id + '" data-name="' + esc(row.name) + '">' +
-        '<td class="cell-check"><label class="check-hit"><input type="checkbox" class="row-check" data-check="' + esc(row.name) + '"' + (selected ? " checked" : "") + ' aria-label="选择 ' + esc(row.name) + '"></label></td>' +
+        '<td class="cell-check"><label class="check-hit"><input type="checkbox" class="row-check" data-check="' + esc(row.name) + '"' + (selected ? " checked" : "") + ' aria-label="' + esc(t('repos.select_row', { name: row.name })) + '"></label></td>' +
         '<td class="cell-name"><span class="repo-name" title="' + esc((row.directory || "") + "/" + row.name) + '">' + esc(row.name) + "</span>" +
-          '<button type="button" class="branch-chip" data-edit="' + row.id + '" title="目标分支 ' + esc(branchLabel(row)) + '，点击修改">' + esc(branchLabel(row)) + "</button></td>" +
+          '<button type="button" class="branch-chip" data-edit="' + row.id + '" title="' + esc(t('repos.target_branch_edit', { branch: branchLabel(row) })) + '">' + esc(branchLabel(row)) + "</button></td>" +
         '<td class="cell-status">' + statusHTML(row) + "</td>" +
         '<td class="cell-actions"><span class="row-actions">' + primaryAction(row) +
-          '<button type="button" class="icon-btn row-menu-btn" data-menu="' + row.id + '" aria-label="' + esc(row.name) + ' 的更多操作" aria-haspopup="menu">' + icon("more") + "</button></span></td>" +
+          '<button type="button" class="icon-btn row-menu-btn" data-menu="' + row.id + '" aria-label="' + esc(t('repos.more', { name: row.name })) + '" aria-haspopup="menu">' + icon("more") + "</button></span></td>" +
       "</tr>"
     );
   }
@@ -420,10 +498,10 @@
     return (
       '<tr class="repo-row paused-row" data-id="' + row.id + '" data-name="' + esc(row.name) + '">' +
         "<td class=\"cell-check\"></td>" +
-        '<td class="cell-name"><span class="repo-name">' + esc(row.name) + '</span><span class="branch-chip static" title="目标分支 ' + esc(branchLabel(row)) + '">' + esc(branchLabel(row)) + "</span></td>" +
-        '<td class="cell-status"><span class="status tone-muted"><span class="status-glyph" aria-hidden="true">' + icon("ban") + '</span><span class="status-text">已停用 · 不参与检查</span></span></td>' +
-        '<td class="cell-actions"><span class="row-actions"><button type="button" class="btn quiet small" data-restore="' + row.id + '"' + (S.busy ? " disabled" : "") + '>启用</button>' +
-        '<button type="button" class="icon-btn row-menu-btn" data-menu-paused="' + row.id + '" aria-label="' + esc(row.name) + ' 的更多操作" aria-haspopup="menu">' + icon("more") + "</button></span></td>" +
+        '<td class="cell-name"><span class="repo-name">' + esc(row.name) + '</span><span class="branch-chip static" title="' + esc(t('repos.target_branch')) + ' ' + esc(branchLabel(row)) + '">' + esc(branchLabel(row)) + "</span></td>" +
+        '<td class="cell-status"><span class="status tone-muted"><span class="status-glyph" aria-hidden="true">' + icon("ban") + '</span><span class="status-text">' + esc(t('repos.paused_status')) + '</span></span></td>' +
+        '<td class="cell-actions"><span class="row-actions"><button type="button" class="btn quiet small" data-restore="' + row.id + '"' + (S.busy ? " disabled" : "") + '>' + esc(t('repos.enable')) + '</button>' +
+        '<button type="button" class="icon-btn row-menu-btn" data-menu-paused="' + row.id + '" aria-label="' + esc(t('repos.more', { name: row.name })) + '" aria-haspopup="menu">' + icon("more") + "</button></span></td>" +
       "</tr>"
     );
   }
@@ -443,29 +521,29 @@
     if (!els.statusLine) return;
     let html = "";
     if (S.loading && !S.loaded) {
-      html = "正在加载清单…";
+      html = t("repos.loading_catalog");
     } else if (S.error) {
-      html = '<span class="tone-danger">清单读取失败</span>';
+      html = '<span class="tone-danger">' + esc(t("repos.catalog_read_failed")) + "</span>";
     } else if (!S.directories.length) {
-      html = "还没有添加代码目录";
+      html = t("repos.no_dirs_yet");
     } else {
       const rows = currentRows();
       const total = rows.length;
       if (!total) {
-        els.statusLine.innerHTML = '<span class="stat-inline tone-muted">这个目录还没有启用的仓库</span>';
+        els.statusLine.innerHTML = '<span class="stat-inline tone-muted">' + esc(t("repos.no_enabled_in_dir")) + "</span>";
         return;
       }
       const attention = rows.filter(needsAttention).length;
       const aligned = total - attention;
       const pending = rows.filter(isPending).length;
       const checked = S.lastChecked[S.directoryId];
-      const parts = ['<span class="stat-inline">' + total + " 个仓库</span>"];
+      const parts = ['<span class="stat-inline">' + t("repos.stat_repos", { n: total }) + "</span>"];
       if (pending === total && total > 0) {
-        parts.push('<span class="stat-inline tone-muted">尚未检查远端状态</span>');
+        parts.push('<span class="stat-inline tone-muted">' + esc(t("repos.not_checked_remote")) + "</span>");
       } else {
-        if (aligned) parts.push('<span class="stat-inline tone-muted">' + aligned + " 已对齐</span>");
-        if (attention) parts.push('<span class="stat-inline tone-warn">' + attention + " 需处理</span>");
-        parts.push('<span class="stat-inline">' + (checked ? "上次检查 " + UI.relTime(checked) : "尚未检查远端状态") + "</span>");
+        if (aligned) parts.push('<span class="stat-inline tone-muted">' + t("repos.stat_aligned", { n: aligned }) + "</span>");
+        if (attention) parts.push('<span class="stat-inline tone-warn">' + t("repos.stat_attention", { n: attention }) + "</span>");
+        parts.push('<span class="stat-inline">' + (checked ? t("repos.last_checked", { when: UI.relTime(checked) }) : esc(t("repos.not_checked_remote"))) + "</span>");
       }
       html = parts.join('<span class="dot-sep" aria-hidden="true">·</span>');
     }
@@ -474,10 +552,10 @@
 
   function syncPlan() {
     const picked = selectedNames();
-    if (picked.length) return { names: picked, label: "同步所选 " + picked.length + " 个" };
+    if (picked.length) return { names: picked, label: t("repos.sync_selected", { n: picked.length }) };
     const attention = currentRows().filter(needsAttention).map((row) => row.name);
-    if (attention.length) return { names: attention, label: "同步 " + attention.length + " 个" };
-    return { names: currentRows().map((row) => row.name), label: "同步全部" };
+    if (attention.length) return { names: attention, label: t("repos.sync_n", { n: attention.length }) };
+    return { names: currentRows().map((row) => row.name), label: t("repos.sync_all") };
   }
 
   function renderHeadButtons() {
@@ -502,7 +580,7 @@
     const run = S.run;
     const elapsed = Math.max(1, Math.round((Date.now() - run.startedAt) / 1000));
     const pct = run.total ? Math.min(100, Math.round((run.done / run.total) * 100)) : 0;
-    els.runLabel.textContent = run.verb + "中 " + run.done + "/" + run.total + " · 已用 " + elapsed + "s";
+    els.runLabel.textContent = t("repos.run_progress", { verb: verbLabel(run.verb), done: run.done, total: run.total, elapsed: elapsed });
     els.progressFill.style.width = pct + "%";
     els.progress.setAttribute("aria-valuenow", String(pct));
   }
@@ -536,7 +614,7 @@
       if (id === "failed" && count) tone = " tone-danger";
       else if ((id === "dirty" || id === "behind") && count) tone = " tone-warn";
       else if (id === "switching" && count) tone = " tone-accent";
-      return '<button type="button" class="chip" data-filter="' + id + '" aria-pressed="' + pressed + '">' + label +
+      return '<button type="button" class="chip" data-filter="' + id + '" aria-pressed="' + pressed + '">' + t(label) +
         '<span class="count' + tone + '">' + count + "</span></button>";
     }).join("");
   }
@@ -561,7 +639,7 @@
     }
     els.selectionBar.hidden = false;
     els.selectionCount.textContent = String(names.length);
-    els.selectionSync.textContent = "同步所选 " + names.length + " 个";
+    els.selectionSync.textContent = t("repos.sync_selected", { n: names.length });
     els.selectionSync.disabled = S.busy;
   }
 
@@ -581,18 +659,18 @@
       parts.push(stateCard({
         tone: "danger",
         icon: "alert",
-        title: "清单读取失败",
+        title: t('repos.catalog_read_failed'),
         text: S.error,
-        actions: '<button type="button" class="btn primary" data-empty-action="retry-load">重试</button>',
+        actions: '<button type="button" class="btn primary" data-empty-action="retry-load">' + esc(t('repos.retry')) + '</button>',
       }));
     } else if (!S.directories.length) {
       parts.push(stateCard({
         tone: "accent",
         icon: "folder",
-        title: "先把代码目录加进来",
-        text: "工作台按目录管理仓库。选一个常用代码目录，之后可以随时添加或停用仓库。",
-        actions: '<button type="button" class="btn primary" data-empty-action="pick">选择目录</button>' +
-          '<button type="button" class="btn ghost" data-empty-action="manual">手动输入路径</button>',
+        title: t('repos.empty_add_dir_title'),
+        text: t('repos.empty_dirs'),
+        actions: '<button type="button" class="btn primary" data-empty-action="pick">' + esc(t('repos.pick_directory')) + '</button>' +
+          '<button type="button" class="btn ghost" data-empty-action="manual">' + esc(t('repos.manual_path')) + '</button>',
       }));
     } else {
       const rows = currentRows();
@@ -604,20 +682,20 @@
         parts.push(stateCard({
           tone: "accent",
           icon: "inbox",
-          title: tabLabel(S.directories.find((item) => item.id === S.directoryId) || { path: "" }) + " 里还没有启用的仓库",
-          text: "新增一个仓库，或者从下面未启用的记录里恢复。",
+          title: tabLabel(S.directories.find((item) => item.id === S.directoryId) || { path: "" }) + ' ' + t('repos.no_enabled_in_dir_title_suffix'),
+          text: t('repos.no_enabled_in_dir_text'),
           compact: true,
-          actions: '<button type="button" class="btn primary" data-empty-action="add">新增仓库</button>' +
-            (pausedRows().length ? '<button type="button" class="btn ghost" data-empty-action="show-paused">查看未启用 ' + pausedRows().length + "</button>" : ""),
+          actions: '<button type="button" class="btn primary" data-empty-action="add">' + esc(t('repos.add_title')) + '</button>' +
+            (pausedRows().length ? '<button type="button" class="btn ghost" data-empty-action="show-paused">' + esc(t('repos.show_paused', { n: pausedRows().length })) + '</button>' : ""),
         }));
       } else if (!base.length) {
-        parts.push(noteHTML("没有匹配「" + esc(S.query) + "」的仓库。", '<button type="button" class="btn quiet small" data-empty-action="clear-filter">清除搜索</button>'));
+        parts.push(noteHTML(esc(t('repos.no_search_match', { q: S.query })), '<button type="button" class="btn quiet small" data-empty-action="clear-filter">' + esc(t('repos.clear_search')) + '</button>'));
       } else if (!visible.length) {
-        parts.push(noteHTML("没有「" + filterLabel() + "」的仓库。", '<button type="button" class="btn quiet small" data-empty-action="clear-filter">清除筛选</button>'));
+        parts.push(noteHTML(esc(t('repos.no_filter_match', { filter: filterLabel() })), '<button type="button" class="btn quiet small" data-empty-action="clear-filter">' + esc(t('repos.clear_filter')) + '</button>'));
       } else {
         if (!attention && S.filter === "all" && !S.query && !S.summary) {
           const checked = S.lastChecked[S.directoryId];
-          parts.push(noteHTML("全部 " + rows.length + " 个仓库都在目标分支。", '<span class="notice-meta">' + (checked ? "上次检查 " + UI.relTime(checked) : "尚未检查") + '</span><button type="button" class="btn quiet small" data-empty-action="check">再检查一次</button>', "success"));
+          parts.push(noteHTML(esc(t('repos.all_on_target', { n: rows.length })), '<span class="notice-meta">' + (checked ? t('repos.last_checked', { when: UI.relTime(checked) }) : t('repos.not_checked')) + '</span><button type="button" class="btn quiet small" data-empty-action="check">' + esc(t('repos.check_again')) + '</button>', "success"));
         }
         parts.push(tableHTML(visible));
       }
@@ -634,7 +712,7 @@
 
   function filterLabel() {
     const found = FILTERS.find(([id]) => id === S.filter);
-    return found ? found[1] : "全部";
+    return found ? t(found[1]) : t("repos.filter_all");
   }
 
   function skeletonHTML() {
@@ -658,10 +736,10 @@
   function summaryCounts() {
     const summary = S.summary || {};
     const rows = (summary.names || []).map(repoByName).filter(Boolean);
-    if (summary.verb === "检查") {
+    if (summary.verb === VERB_CHECK) {
       const count = (fn) => rows.filter(fn).length;
       return {
-        uptodate: count((row) => isUpToDate(row) && !needsAttention(row)),
+        uptodate: count((row) => isAligned(row) && !needsAttention(row)),
         behind: count((row) => row.behind),
         switching: count((row) => row.switching),
         dirty: count((row) => row.dirty),
@@ -689,23 +767,23 @@
       if (!value) return;
       items.push('<span class="summary-stat' + (tone ? " tone-" + tone : "") + '"><b>' + value + "</b> " + label + "</span>");
     };
-    if (summary.verb === "检查") {
-      add(counts.uptodate, "已最新");
-      add(counts.behind, "落后", "warn");
-      add(counts.switching, "将切换", "accent");
-      add(counts.dirty, "有改动", "warn");
-      add(counts.missing, "无此分支", "danger");
-      add(counts.failed, "失败", "danger");
+    if (summary.verb === VERB_CHECK) {
+      add(counts.uptodate, t("kind.uptodate"));
+      add(counts.behind, t("repos.filter_behind"), "warn");
+      add(counts.switching, t("repos.filter_switch"), "accent");
+      add(counts.dirty, t("repos.filter_dirty"), "warn");
+      add(counts.missing, t("kind.missing"), "danger");
+      add(counts.failed, t("kind.failed"), "danger");
     } else {
-      add(counts.updated, "已更新");
-      add(counts.switched, "已切换");
-      add(counts.uptodate, "已最新");
-      add(counts.skipped, "已跳过", "warn");
-      add(counts.missing, "无此分支", "danger");
-      add(counts.failed, "失败", "danger");
+      add(counts.updated, t("kind.updated"));
+      add(counts.switched, t("kind.switched"));
+      add(counts.uptodate, t("kind.uptodate"));
+      add(counts.skipped, t("kind.skipped"), "warn");
+      add(counts.missing, t("kind.missing"), "danger");
+      add(counts.failed, t("kind.failed"), "danger");
     }
     if (!items.length) {
-      items.push('<span class="summary-stat"><b>' + (summary.total || 0) + "</b> 个仓库已处理</span>");
+      items.push('<span class="summary-stat"><b>' + (summary.total || 0) + '</b> ' + esc(t('repos.summary_repos_done')) + '</span>');
     }
     const failedNames = (summary.names || []).filter((name) => {
       const row = repoByName(name);
@@ -714,13 +792,13 @@
     S.lastFailed = failedNames;
     const elapsed = Math.max(1, Math.round((summary.elapsedMs || 0) / 1000));
     return '<section class="summary-card" role="status">' +
-      '<div class="summary-head"><span class="summary-title">' + (summary.verb === "检查" ? "检查完成" : "同步完成") + "</span>" +
-      '<span class="summary-time">' + (summary.total || 0) + " 个仓库 · 用时 " + elapsed + "s</span>" +
-      '<button type="button" class="icon-btn" data-summary-close aria-label="关闭汇总">' + icon("x") + "</button></div>" +
+      '<div class="summary-head"><span class="summary-title">' + (summary.verb === VERB_CHECK ? t("repos.check_complete") : t("repos.sync_complete")) + "</span>" +
+      '<span class="summary-time">' + esc(t('repos.summary_time', { n: summary.total || 0, elapsed: elapsed })) + '</span>' +
+      '<button type="button" class="icon-btn" data-summary-close aria-label="' + esc(t('repos.summary_close')) + '">' + icon("x") + "</button></div>" +
       '<div class="summary-counts">' + items.join("") + "</div>" +
       (failedNames.length
-        ? '<div class="summary-actions"><button type="button" class="btn ghost small" data-summary-retry>重试失败 ' + failedNames.length + " 个</button>" +
-          '<button type="button" class="btn quiet small" data-empty-action="show-failed">查看失败</button></div>'
+        ? '<div class="summary-actions"><button type="button" class="btn ghost small" data-summary-retry>' + esc(t('repos.retry_failed_n', { n: failedNames.length })) + '</button>' +
+          '<button type="button" class="btn quiet small" data-empty-action="show-failed">' + esc(t('repos.view_failed')) + '</button></div>'
         : "") +
     "</section>";
   }
@@ -731,13 +809,13 @@
     attention.sort((a, b) => rank(a) - rank(b) || a.order - b.order);
     const filtering = S.filter !== "all" || Boolean(S.query);
     const alignedOpen = filtering ? true : S.collapsed.aligned === null ? attention.length === 0 : S.collapsed.aligned;
-    let html = '<table class="repo-table"><caption class="sr-only">仓库状态列表</caption>' +
+    let html = '<table class="repo-table"><caption class="sr-only">' + esc(t('repos.table_caption')) + '</caption>' +
       '<colgroup><col class="col-check"><col class="col-name"><col><col class="col-actions"></colgroup>' +
       "<thead><tr>" +
-        '<th class="cell-check"><label class="check-hit"><input type="checkbox" class="row-check" id="select-all" aria-label="选择全部可见仓库"></label></th>' +
-        '<th scope="col" class="cell-name">仓库</th>' +
-        '<th scope="col" class="cell-status">状态</th>' +
-        '<th scope="col" class="cell-actions"><span class="sr-only">操作</span></th>' +
+        '<th class="cell-check"><label class="check-hit"><input type="checkbox" class="row-check" id="select-all" aria-label="' + esc(t('repos.select_all_visible')) + '"></label></th>' +
+        '<th scope="col" class="cell-name">' + esc(t('repos.col_repo')) + '</th>' +
+        '<th scope="col" class="cell-status">' + esc(t('repos.col_status')) + '</th>' +
+        '<th scope="col" class="cell-actions"><span class="sr-only">' + esc(t('repos.col_actions')) + '</span></th>' +
       "</tr></thead><tbody>";
     if (attention.length) {
       html += groupRowHTML("attention", attention.length, true, filtering);
@@ -745,7 +823,7 @@
     }
     if (aligned.length) {
       const open = alignedOpen;
-      html += groupRowHTML("aligned", aligned.length, open, filtering, attention.length ? "已对齐" : "全部仓库");
+      html += groupRowHTML("aligned", aligned.length, open, filtering, attention.length ? t('repos.group_aligned') : t('repos.all_repos_group'));
       if (open) html += aligned.map(rowHTML).join("");
     }
     html += "</tbody></table>";
@@ -761,7 +839,7 @@
   }
 
   function groupRowHTML(group, count, open, filtering, label) {
-    const title = label || GROUP_LABEL[group];
+    const title = label || groupLabel(group);
     const toggle = filtering
       ? '<span class="group-toggle static">' + icon("chevron-down") + "<span>" + title + '</span><span class="group-count">' + count + "</span></span>"
       : '<button type="button" class="group-toggle" data-group-toggle="' + group + '" aria-expanded="' + (open ? "true" : "false") + '">' +
@@ -774,11 +852,11 @@
     const open = S.collapsed.paused;
     return '<section class="paused-section">' +
       '<button type="button" class="section-toggle" data-paused-toggle aria-expanded="' + (open ? "true" : "false") + '">' +
-        icon(open ? "chevron-down" : "chevron-right") + "<span>未启用</span><span class=\"group-count\">" + rows.length + "</span></button>" +
+        icon(open ? "chevron-down" : "chevron-right") + "<span>" + esc(t("repos.group_paused")) + "</span><span class=\"group-count\">" + rows.length + "</span></button>" +
       '<div class="paused-body"' + (open ? "" : " hidden") + ">" +
-        '<table class="repo-table paused-table"><caption class="sr-only">未启用的仓库</caption>' +
+        '<table class="repo-table paused-table"><caption class="sr-only">' + esc(t('repos.paused_table_caption')) + '</caption>' +
           '<colgroup><col class="col-check"><col class="col-name"><col><col class="col-actions"></colgroup>' +
-          '<thead><tr><th class="cell-check"></th><th scope="col">仓库</th><th scope="col">状态</th><th scope="col" class="cell-actions"><span class="sr-only">操作</span></th></tr></thead>' +
+          '<thead><tr><th class="cell-check"></th><th scope="col">' + esc(t('repos.col_repo')) + '</th><th scope="col">' + esc(t('repos.col_status')) + '</th><th scope="col" class="cell-actions"><span class="sr-only">' + esc(t('repos.col_actions')) + '</span></th></tr></thead>' +
           "<tbody>" + rows.map(pausedRowHTML).join("") + "</tbody></table>" +
       "</div>" +
     "</section>";
@@ -813,7 +891,7 @@
     const status = tr.querySelector(".cell-status");
     if (status) status.innerHTML = statusHTML(row);
     const actions = tr.querySelector(".cell-actions");
-    if (actions) actions.innerHTML = '<span class="row-actions">' + primaryAction(row) + '<button type="button" class="icon-btn row-menu-btn" data-menu="' + row.id + '" aria-label="' + esc(row.name) + ' 的更多操作" aria-haspopup="menu">' + icon("more") + "</button></span>";
+    if (actions) actions.innerHTML = '<span class="row-actions">' + primaryAction(row) + '<button type="button" class="icon-btn row-menu-btn" data-menu="' + row.id + '" aria-label="' + esc(t('repos.more', { name: row.name })) + '" aria-haspopup="menu">' + icon("more") + "</button></span>";
     tr.classList.toggle("is-selected", S.selected.has(row.name));
   }
 
@@ -1009,7 +1087,7 @@
       return row && isPending(row);
     });
     if (pending.length) {
-      const checked = await runStatus(names, { fetchRemote: false, verb: "检查", silent: true });
+      const checked = await runStatus(names, { fetchRemote: false, verb: VERB_CHECK, silent: true });
       if (!checked.ok) return;
     }
     const rows = names.map(repoByName).filter(Boolean);
@@ -1020,14 +1098,14 @@
 
   function openPreflight(rows) {
     const groups = [
-      { label: "将切换分支", tone: "accent", rows: rows.filter((row) => row.switching) },
-      { label: "将快进", tone: "warn", rows: rows.filter((row) => row.behind && !row.switching && !row.dirty && !row.failed) },
-      { label: "会跳过（有未提交改动）", tone: "warn", rows: rows.filter((row) => row.dirty) },
-      { label: "预计失败", tone: "danger", rows: rows.filter((row) => row.failed) },
-      { label: "未检查（可能变化）", tone: "muted", rows: rows.filter((row) => isPending(row)) },
-      { label: "已对齐", tone: "muted", rows: rows.filter((row) => !needsAttention(row)) },
+      { label: t('repos.preflight_will_switch'), tone: "accent", rows: rows.filter((row) => row.switching) },
+      { label: t('repos.preflight_ff'), tone: "warn", rows: rows.filter((row) => row.behind && !row.switching && !row.dirty && !row.failed) },
+      { label: t('repos.preflight_skip_dirty'), tone: "warn", rows: rows.filter((row) => row.dirty) },
+      { label: t('repos.preflight_expected_fail'), tone: "danger", rows: rows.filter((row) => row.failed) },
+      { label: t('repos.unchecked_may_change'), tone: "muted", rows: rows.filter((row) => isPending(row)) },
+      { label: t('repos.group_aligned'), tone: "muted", rows: rows.filter((row) => !needsAttention(row)) },
     ].filter((group) => group.rows.length);
-    let content = '<p class="modal-desc">范围：当前目录的 ' + rows.length + " 个仓库。有本地改动的会留在原地。</p>";
+    let content = '<p class="modal-desc">' + esc(t('repos.preflight_scope', { n: rows.length })) + '</p>';
     content += '<div class="preflight">';
     for (const group of groups) {
       content += '<section class="preflight-group"><h3 class="tone-' + group.tone + '">' + group.label + '<span class="group-count">' + group.rows.length + "</span></h3><ul>";
@@ -1038,11 +1116,11 @@
     }
     content += "</div>";
     UI.modal({
-      title: "同步 " + rows.length + " 个仓库",
+      title: t('repos.confirm_sync_n', { n: rows.length }),
       content: content,
       actions: [
-        { label: "取消", className: "btn ghost", autofocus: true },
-        { label: "同步 " + rows.length + " 个", className: "btn primary", onClick: (close) => { close(); runSync(rows.map((row) => row.name)); } },
+        { label: t('common.cancel'), className: "btn ghost", autofocus: true },
+        { label: t('repos.sync_n', { n: rows.length }), className: "btn primary", onClick: (close) => { close(); runSync(rows.map((row) => row.name)); } },
       ],
     });
   }
@@ -1056,18 +1134,18 @@
     const opts = options || {};
     const list = names.slice();
     if (!list.length) {
-      UI.toast("没有可检查的仓库", { tone: "danger", timeout: 2600 });
+      UI.toast(t('repos.no_repos_to_check'), { tone: "danger", timeout: 2600 });
       return { ok: false };
     }
     const query = list.map((name) => "name=" + encodeURIComponent(name)).join("&");
     const url = "/api/repos/status?fetch=" + (opts.fetchRemote ? "1" : "0") + "&" + query;
-    return runStream(url, { method: "GET", verb: opts.verb || "检查", names: list });
+    return runStream(url, { method: "GET", verb: opts.verb || VERB_CHECK, names: list });
   }
 
   async function runSync(names) {
     const list = names.slice();
     if (!list.length) return { ok: false };
-    return runStream("/api/repos/sync", { method: "POST", body: { names: list }, verb: "同步", names: list });
+    return runStream("/api/repos/sync", { method: "POST", body: { names: list }, verb: VERB_SYNC, names: list });
   }
 
   async function runStream(url, options) {
@@ -1077,7 +1155,7 @@
     const generation = ++S.generation;
     S.busy = true;
     S.summary = null;
-    S.run = { verb: opts.verb || "检查", total: names.length, done: 0, startedAt: Date.now() };
+    S.run = { verb: opts.verb || VERB_CHECK, total: names.length, done: 0, startedAt: Date.now() };
     names.forEach((name) => { const row = repoByName(name); if (row) row._running = true; });
     const controller = new AbortController();
     S.controller = controller;
@@ -1086,7 +1164,7 @@
     renderHeadButtons();
     renderContent();
     renderSelection();
-    UI.announce((opts.verb || "检查") + " " + names.length + " 个仓库");
+    UI.announce(t('repos.announce_run', { verb: verbLabel(opts.verb || VERB_CHECK), n: names.length }));
     let runError = "";
     let aborted = false;
     let retries = 0;
@@ -1100,7 +1178,7 @@
         const response = await fetch(url, fetchOptions);
         if (!response.ok || !response.body) {
           const data = await response.json().catch(() => ({}));
-          runError = data.message || "请求没有完成";
+          runError = data.message || t("repos.request_failed");
           break;
         }
         await readEvents(response, (event) => {
@@ -1116,16 +1194,16 @@
               scheduleLiveRefresh();
             }
           } else if (event.type === "error") {
-            runError = event.message || "操作没有完成";
+            runError = event.message || t("repos.operation_failed");
           } else if (event.type === "done") {
             S.summary = Object.assign({}, event.summary || {}, {
-              verb: opts.verb || "检查",
+              verb: opts.verb || VERB_CHECK,
               elapsedMs: Date.now() - S.run.startedAt,
               names: names.slice(),
             });
           }
         });
-        const lockBusy = runError === "正在查看或同步，请等这一轮结束" && retries < 5;
+        const lockBusy = isLockBusyMessage(runError) && retries < 5;
         if (!lockBusy || generation !== S.generation) break;
         retries += 1;
         runError = "";
@@ -1136,7 +1214,7 @@
       }
     } catch (error) {
       if (error.name === "AbortError") aborted = true;
-      else runError = error.message || "和本机工作台的连接中断了";
+      else runError = error.message || t("repos.connection_lost");
     } finally {
       stopRunTimer();
       if (liveTimer) { window.clearTimeout(liveTimer); liveTimer = null; }
@@ -1152,7 +1230,7 @@
       }
     }
     if (aborted) {
-      UI.toast("已停止等待本页进度；后台操作可能仍在进行", { tone: "danger" });
+      UI.toast(t('repos.stopped_waiting'), { tone: "danger" });
       return { ok: false };
     }
     if (runError) {
@@ -1162,13 +1240,13 @@
       };
       UI.toast(runError, {
         tone: "danger",
-        action: { label: "重试", onClick: retryRun },
+        action: { label: t('repos.retry'), onClick: retryRun },
       });
       return { ok: false };
     }
     if (S.summary) {
       const kinds = S.summary.kinds || {};
-      const text = "已完成：更新 " + (kinds.updated || 0) + " · 已最新 " + (kinds.uptodate || 0) + " · 失败 " + ((kinds.failed || 0) + (kinds.missing || 0));
+      const text = t('repos.run_done_toast', { updated: kinds.updated || 0, uptodate: kinds.uptodate || 0, failed: (kinds.failed || 0) + (kinds.missing || 0) });
       UI.announce(text);
     }
     return { ok: true };
@@ -1240,13 +1318,13 @@
     if (S.menuPopover) { S.menuPopover.close(); S.menuPopover = null; }
     const content = document.createElement("div");
     content.className = "popover-form";
-    content.innerHTML = '<p class="popover-title">目标分支 · <span class="mono">' + esc(row.name) + '</span></p><p class="field-hint">正在读取分支…</p>';
+    content.innerHTML = '<p class="popover-title">' + esc(t('repos.target_branch_title')) + ' <span class="mono">' + esc(row.name) + '</span></p><p class="field-hint">' + esc(t('repos.loading_branches')) + '</p>';
     const popover = UI.popover({ anchor: anchor, content: content, className: "branch-popover", align: "start", onClose: () => { S.editPopover = null; } });
     S.editPopover = popover;
     fetch("/api/directories/" + row.directoryId + "/repos/" + encodeURIComponent(row.name) + "/branches")
       .then(async (response) => {
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.message || "无法读取分支");
+        if (!response.ok) throw new Error(data.message || t('repos.branches_failed'));
         return data;
       })
       .then((data) => {
@@ -1255,14 +1333,14 @@
       })
       .catch((error) => {
         if (!popover.el.isConnected) return;
-        content.innerHTML = '<p class="popover-title">目标分支</p><p class="field-error">' + esc(error.message) + '</p>' +
-          '<div class="popover-actions"><button type="button" class="btn ghost small" data-bp-cancel>关闭</button></div>';
+        content.innerHTML = '<p class="popover-title">' + esc(t('repos.target_branch')) + '</p><p class="field-error">' + esc(error.message) + '</p>' +
+          '<div class="popover-actions"><button type="button" class="btn ghost small" data-bp-cancel>' + esc(t('common.close')) + '</button></div>';
         content.querySelector("[data-bp-cancel]").addEventListener("click", () => popover.close());
       });
   }
 
   function mountBranchPicker(host, options) {
-    const stayLabel = "保持当前";
+    const stayLabel = t("repos.keep_current");
     const includeStay = options.includeStay !== false;
     let branches = (options.branches || []).slice();
     let value = options.value || "";
@@ -1271,8 +1349,8 @@
     const listId = options.listId;
     host.classList.add("branch-picker");
     host.innerHTML =
-      '<input type="search" class="input mono branch-query" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="' + listId + '" placeholder="搜索或输入分支" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="' + esc(options.label || "目标分支") + '">' +
-      '<div class="choice-list branch-options" id="' + listId + '" role="listbox" aria-label="分支"></div>' +
+      '<input type="search" class="input mono branch-query" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="' + listId + '" placeholder="' + esc(t('repos.branch_search_placeholder')) + '" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="' + esc(options.label || t('repos.target_branch')) + '">' +
+      '<div class="choice-list branch-options" id="' + listId + '" role="listbox" aria-label="' + esc(t('repos.branches')) + '"></div>' +
       '<p class="branch-commit"></p>';
     const input = host.querySelector("input");
     const list = host.querySelector(".branch-options");
@@ -1319,7 +1397,7 @@
       const matches = ranked.map((entry) => entry.item);
       const text = input.value.trim();
       const exact = all.some((item) => item.value === text || item.label === text);
-      if (text && !exact) matches.push({ value: text, label: "使用「" + text + "」", kind: "custom" });
+      if (text && !exact) matches.push({ value: text, label: t('repos.use_branch', { branch: text }), kind: "custom" });
       return matches;
     }
 
@@ -1344,9 +1422,9 @@
       const chosen = commitValue();
       if (!items.length) {
         list.dataset.signature = "";
-        list.innerHTML = '<p class="choice-empty">' + (filtering ? "没有匹配的分支" : "没有可选分支，可以直接输入") + "</p>";
+        list.innerHTML = '<p class="choice-empty">' + (filtering ? t('repos.no_branch_match') : t('repos.no_branches_pick')) + "</p>";
         input.setAttribute("aria-activedescendant", "");
-        commit.textContent = filtering ? "没有匹配的分支" : "从列表选择，或输入分支名";
+        commit.textContent = filtering ? t('repos.no_branch_match') : t('repos.branch_picker_hint');
         if (shouldReveal && options.onLayout) options.onLayout();
         return;
       }
@@ -1371,11 +1449,11 @@
       });
       input.setAttribute("aria-activedescendant", listId + "-" + active);
       const current = items[active];
-      if (current && current.kind === "custom") commit.textContent = "没有匹配的分支，将保存「" + current.value + "」";
+      if (current && current.kind === "custom") commit.textContent = t('repos.branch_save_custom', { branch: current.value });
       else if (chosen) commit.textContent = "";
-      else commit.textContent = "从列表选择，或输入分支名";
+      else commit.textContent = t('repos.branch_picker_hint');
       if (chosen && !(current && current.kind === "custom")) {
-        commit.innerHTML = "将保存 <b>" + esc(labelFor(chosen)) + "</b>";
+        commit.innerHTML = t('repos.branch_will_save', { branch: labelFor(chosen) });
       }
       const node = list.querySelector(".is-active");
       if (shouldReveal && node) reveal(node);
@@ -1478,18 +1556,18 @@
   function renderBranchForm(popover, row, data) {
     const content = popover.el;
     content.innerHTML =
-      '<p class="popover-title">目标分支 · <span class="mono">' + esc(row.name) + "</span></p>" +
+      '<p class="popover-title">' + esc(t('repos.target_branch_title')) + ' <span class="mono">' + esc(row.name) + "</span></p>" +
       '<div id="bp-picker"></div>' +
       '<p class="field-error" id="bp-error" hidden></p>' +
-      '<p class="field-hint">方向键移动，回车填入。点保存后才写入清单。</p>' +
-      '<div class="popover-actions"><button type="button" class="btn ghost small" data-bp-cancel>取消</button><button type="button" class="btn primary small" data-bp-save>保存</button></div>';
+      '<p class="field-hint">' + esc(t('repos.branch_editor_hint')) + '</p>' +
+      '<div class="popover-actions"><button type="button" class="btn ghost small" data-bp-cancel>' + esc(t('common.cancel')) + '</button><button type="button" class="btn primary small" data-bp-save>' + esc(t('repos.save')) + '</button></div>';
     const error = content.querySelector("#bp-error");
     const picker = mountBranchPicker(content.querySelector("#bp-picker"), {
       branches: data.branches || [],
       value: row.branch || "stay",
       includeStay: true,
       listId: "bp-list",
-      label: row.name + " 的目标分支",
+      label: t('repos.target_branch_for', { name: row.name }),
       onLayout: function () { popover.reposition(); },
     });
     content.querySelector("[data-bp-cancel]").addEventListener("click", () => popover.close());
@@ -1497,7 +1575,7 @@
       const next = picker.value();
       if (!next) {
         error.hidden = false;
-        error.textContent = "目标分支不能为空";
+        error.textContent = t('repos.target_branch_required');
         picker.focus();
         return;
       }
@@ -1507,7 +1585,7 @@
       }
       const button = content.querySelector("[data-bp-save]");
       button.disabled = true;
-      button.textContent = "保存中…";
+      button.textContent = t('repos.saving');
       error.hidden = true;
       try {
         const payload = await requestJSON("/api/repos/" + row.id, {
@@ -1517,11 +1595,11 @@
         });
         mergeResponse(payload);
         popover.close();
-        UI.toast("已更新 " + row.name + " 的目标分支", { tone: "success" });
+        UI.toast(t('repos.target_branch_updated', { name: row.name }), { tone: "success" });
         renderAll();
       } catch (err) {
         button.disabled = false;
-        button.textContent = "保存";
+        button.textContent = t('repos.save');
         error.hidden = false;
         error.textContent = err.message;
       }
@@ -1537,12 +1615,12 @@
     S.menuPopover = UI.menu({
       anchor: anchor,
       align: "end",
-      label: row.name + " 的更多操作",
+      label: t('repos.more', { name: row.name }),
       items: [
-        { label: "复制路径", icon: "copy", onClick: () => copyPath(row) },
-        { label: "检查状态", icon: "check", disabled: S.busy, onClick: () => runStatus([row.name], { fetchRemote: false }) },
+        { label: t('repos.copy_path'), icon: "copy", onClick: () => copyPath(row) },
+        { label: t('repos.check_status'), icon: "check", disabled: S.busy, onClick: () => runStatus([row.name], { fetchRemote: false }) },
         { separator: true },
-        { label: "停用", icon: "ban", danger: true, disabled: S.busy, onClick: () => confirmDisable(row) },
+        { label: t('repos.disable'), icon: "ban", danger: true, disabled: S.busy, onClick: () => confirmDisable(row) },
       ],
     });
   }
@@ -1552,11 +1630,11 @@
     S.menuPopover = UI.menu({
       anchor: anchor,
       align: "end",
-      label: row.name + " 的更多操作",
+      label: t('repos.more', { name: row.name }),
       items: [
-        { label: "复制路径", icon: "copy", onClick: () => copyPath(row) },
+        { label: t('repos.copy_path'), icon: "copy", onClick: () => copyPath(row) },
         { separator: true },
-        { label: "从工作台移除", icon: "x", danger: true, disabled: S.busy, onClick: () => confirmRemove(row) },
+        { label: t('repos.remove'), icon: "x", danger: true, disabled: S.busy, onClick: () => confirmRemove(row) },
       ],
     });
   }
@@ -1564,14 +1642,14 @@
   async function copyPath(row) {
     const path = (row.directory || "") + "/" + row.name;
     const ok = await UI.copy(path);
-    UI.toast(ok ? "路径已复制" : "复制失败，请手动选择", { tone: ok ? "success" : "danger" });
+    UI.toast(ok ? t('repos.path_copied') : t('repos.path_copy_failed'), { tone: ok ? "success" : "danger" });
   }
 
   function confirmDisable(row) {
     UI.confirm({
-      title: "停用 " + row.name + "？",
-      description: "停用后不再参与检查和同步。目标分支会保留，可以随时在下面的「未启用」里恢复。",
-      confirmLabel: "停用",
+      title: t('repos.disable_title', { name: row.name }),
+      description: t('repos.disable_desc'),
+      confirmLabel: t('repos.disable'),
       danger: true,
     }).then((ok) => {
       if (ok) disableRepo(row);
@@ -1587,7 +1665,7 @@
       });
       S.selected.delete(row.name);
       mergeResponse(payload);
-      UI.toast("已停用 " + row.name, { tone: "success" });
+      UI.toast(t('repos.disabled_toast', { name: row.name }), { tone: "success" });
       renderAll();
     } catch (error) {
       UI.toast(error.message, { tone: "danger" });
@@ -1596,9 +1674,9 @@
 
   function confirmRemove(row) {
     UI.confirm({
-      title: "从工作台移除 " + row.name + "？",
-      description: "只从清单里去掉这条记录，磁盘上的仓库不会删除。目标分支 " + branchLabel(row) + " 也不会再记住。之后可以在「新增」里重新加入。",
-      confirmLabel: "移除 " + row.name,
+      title: t('repos.remove_title', { name: row.name }),
+      description: t('repos.remove_desc', { branch: branchLabel(row) }),
+      confirmLabel: t('repos.remove_confirm', { name: row.name }),
       danger: true,
     }).then((ok) => {
       if (ok) removeRepo(row);
@@ -1610,7 +1688,7 @@
       const payload = await requestJSON("/api/repos/" + row.id, { method: "DELETE" });
       S.selected.delete(row.name);
       mergeResponse(payload);
-      UI.toast("已从工作台移除 " + row.name, { tone: "success" });
+      UI.toast(t('repos.remove_done', { name: row.name }), { tone: "success" });
       renderAll();
     } catch (error) {
       UI.toast(error.message, { tone: "danger" });
@@ -1626,7 +1704,7 @@
         body: JSON.stringify({ enabled: true }),
       });
       mergeResponse(payload);
-      UI.toast(row ? "已启用 " + row.name : "已启用", { tone: "success" });
+      UI.toast(row ? t("repos.enabled_name", { name: row.name }) : t("repos.enabled_generic"), { tone: "success" });
       renderAll();
       if (row) {
         const tr = els.scroll.querySelector('tr.repo-row[data-name="' + cssEscape(row.name) + '"]');
@@ -1647,16 +1725,16 @@
         body: "{}",
       });
       if (data.cancelled) {
-        UI.toast("没有选择目录", { tone: "muted", timeout: 2600 });
+        UI.toast(t('repos.no_dir_selected'), { tone: "muted", timeout: 2600 });
         return null;
       }
       mergeResponse(data);
       if (data.directoryId) rememberDirectory(data.directoryId);
-      UI.toast("已添加目录", { tone: "success" });
+      UI.toast(t('repos.dir_added'), { tone: "success" });
       renderAll();
       return data.directoryId || null;
     } catch (error) {
-      UI.toast(error.message || "无法打开文件夹窗口", { tone: "danger" });
+      UI.toast(error.message || t('repos.folder_picker_failed'), { tone: "danger" });
       return null;
     }
   }
@@ -1687,15 +1765,15 @@
     content.innerHTML = sheetTemplate();
     const modal = UI.modal({
       variant: "sheet",
-      title: "新增仓库",
+      title: t('repos.add_title'),
       content: content,
       onClose: () => {
         S.sheet = null;
         S.sheetModal = null;
       },
       actions: [
-        { label: "取消", className: "btn ghost", onClick: (close) => close() },
-        { label: "添加仓库", className: "btn primary", disabled: true, onClick: () => saveSheet() },
+        { label: t('common.cancel'), className: "btn ghost", onClick: (close) => close() },
+        { label: t('repos.add_repo'), className: "btn primary", disabled: true, onClick: () => saveSheet() },
       ],
     });
     S.sheetModal = modal;
@@ -1710,35 +1788,35 @@
 
   function sheetTemplate() {
     return `
-      <p class="modal-desc">选择目录和项目，设置目标分支。添加后不会自动同步。</p>
+      <p class="modal-desc">${t("repos.sheet_desc")}</p>
       <fieldset class="field">
-        <legend>目录</legend>
+        <legend>${t("repos.sheet_dir_legend")}</legend>
         <div class="row-inline">
-          <select id="sheet-dir" class="input" data-autofocus aria-label="目录"></select>
-          <button type="button" class="btn ghost" id="sheet-pick">选择目录…</button>
+          <select id="sheet-dir" class="input" data-autofocus aria-label="${t("repos.sheet_dir_legend")}"></select>
+          <button type="button" class="btn ghost" id="sheet-pick">${t("repos.pick_directory_ellipsis")}</button>
         </div>
         <p class="field-hint" id="sheet-dir-path"></p>
         <div id="sheet-newdir" class="newdir" hidden>
-          <label class="field-label" for="sheet-path">目录路径</label>
+          <label class="field-label" for="sheet-path">${t("repos.dir_path_label")}</label>
           <div class="row-inline">
             <input id="sheet-path" class="input mono" type="text" placeholder="/Users/you/code/project" autocomplete="off">
-            <button type="button" class="btn ghost" id="sheet-add-dir">添加目录</button>
+            <button type="button" class="btn ghost" id="sheet-add-dir">${t("repos.add_directory_btn")}</button>
           </div>
-          <p class="field-hint">输入一个已存在的代码目录，或直接用系统窗口选择。</p>
+          <p class="field-hint">${t("repos.dir_path_hint")}</p>
         </div>
         <p class="field-error" id="err-dir" hidden></p>
       </fieldset>
       <fieldset class="field">
-        <legend>项目 <span class="count-note" id="sheet-project-count"></span></legend>
-        <input type="search" id="sheet-project-search" class="input" placeholder="搜索项目…" aria-label="搜索项目" autocomplete="off">
-        <div class="choice-list" id="sheet-project-list" role="radiogroup" aria-label="项目"></div>
+        <legend>${t("repos.sheet_project_legend")} <span class="count-note" id="sheet-project-count"></span></legend>
+        <input type="search" id="sheet-project-search" class="input" placeholder="${t("repos.search_projects")}" aria-label="${t("repos.search_projects")}" autocomplete="off">
+        <div class="choice-list" id="sheet-project-list" role="radiogroup" aria-label="${t("repos.sheet_project_legend")}"></div>
         <p class="field-error" id="err-project" hidden></p>
       </fieldset>
       <fieldset class="field">
-        <legend>目标分支</legend>
-        <div class="segmented" role="group" aria-label="目标分支方式">
-          <button type="button" data-branch-mode="stay" aria-pressed="true">保持当前</button>
-          <button type="button" data-branch-mode="pick" aria-pressed="false">指定分支</button>
+        <legend>${t("repos.target_branch")}</legend>
+        <div class="segmented" role="group" aria-label="${t("repos.branch_mode")}">
+          <button type="button" data-branch-mode="stay" aria-pressed="true">${t("repos.keep_current")}</button>
+          <button type="button" data-branch-mode="pick" aria-pressed="false">${t("repos.specific_branch")}</button>
         </div>
         <div id="sheet-branch-pick" hidden>
           <div id="sheet-branch"></div>
@@ -1746,7 +1824,7 @@
         <p class="field-hint" id="sheet-branch-hint"></p>
         <p class="field-error" id="err-branch" hidden></p>
       </fieldset>
-      <label class="check-row"><input type="checkbox" id="sheet-enabled" checked> 启用（参与检查与同步）</label>
+      <label class="check-row"><input type="checkbox" id="sheet-enabled" checked> ${t("repos.sheet_enabled_label")}</label>
     `;
   }
 
@@ -1803,7 +1881,7 @@
     const refs = sheetEls();
     if (!refs.dir) return;
     const options = S.directories.map((directory) => '<option value="' + directory.id + '">' + esc(directoryName(directory)) + " · " + esc(directory.path) + "</option>");
-    options.push('<option value="new">添加目录…</option>');
+    options.push('<option value="new">' + esc(t('repos.add_directory_option')) + '</option>');
     refs.dir.innerHTML = options.join("");
     refs.dir.value = S.sheet.addingDirectory || !S.sheet.directoryId ? "new" : String(S.sheet.directoryId);
     const current = S.directories.find((item) => item.id === Number(S.sheet.directoryId));
@@ -1815,20 +1893,20 @@
     const refs = sheetEls();
     if (!refs.projectList) return;
     if (S.sheet.loadingProjects) {
-      refs.projectList.innerHTML = '<p class="choice-empty">正在读取项目…</p>';
+      refs.projectList.innerHTML = '<p class="choice-empty">' + esc(t('repos.loading_projects')) + '</p>';
       refs.projectCount.textContent = "";
       return;
     }
     if (S.sheet.addingDirectory) {
-      refs.projectList.innerHTML = '<p class="choice-empty">先添加一个目录。</p>';
+      refs.projectList.innerHTML = '<p class="choice-empty">' + esc(t('repos.add_dir_first')) + '</p>';
       refs.projectCount.textContent = "";
       return;
     }
     const query = S.sheet.projectQuery.toLowerCase();
     const projects = S.sheet.projects.filter((project) => project.name.toLowerCase().includes(query));
-    refs.projectCount.textContent = projects.length + " 个可加入";
+    refs.projectCount.textContent = t("repos.projects_available", { n: projects.length });
     if (!projects.length) {
-      refs.projectList.innerHTML = '<p class="choice-empty">' + (S.sheet.projects.length ? "没有匹配的项目。" : "这个目录里没有可以加入的项目。") + "</p>";
+      refs.projectList.innerHTML = '<p class="choice-empty">' + (S.sheet.projects.length ? t("repos.no_project_match") : t("repos.no_projects_in_dir")) + "</p>";
       return;
     }
     refs.projectList.innerHTML = projects.map((project) =>
@@ -1850,7 +1928,7 @@
         value: sheet.branch || "",
         includeStay: false,
         listId: "sheet-branch-list",
-        label: "目标分支",
+        label: t("repos.target_branch"),
         onChange: (next) => {
           if (!S.sheet) return;
           S.sheet.branch = next;
@@ -1860,8 +1938,8 @@
     } else {
       refs.branchSelect.innerHTML = "";
     }
-    if (sheet.currentBranch && pick) refs.branchHint.textContent = "当前在 " + sheet.currentBranch + "。输入可搜索，回车填入。";
-    else refs.branchHint.textContent = "保持当前表示只做快进，不切换分支。";
+    if (sheet.currentBranch && pick) refs.branchHint.textContent = t("repos.sheet_branch_current_hint", { branch: sheet.currentBranch });
+    else refs.branchHint.textContent = t("repos.keep_current_hint");;
     S.sheetModal.modal.querySelectorAll("[data-branch-mode]").forEach((button) => {
       button.setAttribute("aria-pressed", button.dataset.branchMode === sheet.branchMode ? "true" : "false");
     });
@@ -1949,7 +2027,7 @@
   async function onSheetPick() {
     const button = S.sheetModal.modal.querySelector("#sheet-pick");
     button.disabled = true;
-    button.textContent = "正在等待…";
+    button.textContent = t('repos.waiting');
     try {
       const data = await requestJSON("/api/directories/pick", {
         method: "POST",
@@ -1971,7 +2049,7 @@
     } finally {
       if (S.sheetModal) {
         button.disabled = false;
-        button.textContent = "选择目录…";
+        button.textContent = t('repos.pick_directory_ellipsis');
       }
     }
   }
@@ -1980,7 +2058,7 @@
     const refs = sheetEls();
     const path = (refs.path || {}).value ? refs.path.value.trim() : "";
     if (!path) {
-      showSheetError("err-dir", "先填写目录路径");
+      showSheetError("err-dir", t("repos.sheet_dir_path_first"));
       return;
     }
     const button = S.sheetModal.modal.querySelector("#sheet-add-dir");
@@ -2029,15 +2107,15 @@
     clearSheetErrors();
     let invalid = false;
     if (!sheet.directoryId) {
-      showSheetError("err-dir", "先选择目录");
+      showSheetError("err-dir", t("repos.sheet_pick_dir_first"));
       invalid = true;
     }
     if (!sheet.project) {
-      showSheetError("err-project", "先选择项目");
+      showSheetError("err-project", t("repos.sheet_pick_project_first"));
       invalid = true;
     }
     if (sheet.branchMode === "pick" && !sheet.branch) {
-      showSheetError("err-branch", "目标分支不能为空");
+      showSheetError("err-branch", t("repos.target_branch_required"));
       invalid = true;
     }
     if (invalid) return;
@@ -2045,7 +2123,7 @@
     updateSheetSave();
     const refs = sheetEls();
     const saveButton = refs.save;
-    if (saveButton) saveButton.textContent = "添加中…";
+    if (saveButton) saveButton.textContent = t("repos.adding");
     try {
       const payload = await requestJSON("/api/repos", {
         method: "POST",
@@ -2063,7 +2141,7 @@
       if (S.sheetModal) S.sheetModal.close();
       S.sheet = null;
       S.sheetModal = null;
-      UI.toast("已添加 " + name, { tone: "success" });
+      UI.toast(t("repos.added_name", { name: name }), { tone: "success" });
       renderAll();
       requestAnimationFrame(() => {
         const tr = els.scroll.querySelector('tr.repo-row[data-name="' + cssEscape(name) + '"]');
@@ -2080,7 +2158,7 @@
         }
       }
       const button = sheetEls().save;
-      if (button) button.textContent = "添加仓库";
+      if (button) button.textContent = t("repos.add_repo");
     }
   }
 
