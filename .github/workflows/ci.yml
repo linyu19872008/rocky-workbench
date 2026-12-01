@@ -46,6 +46,9 @@ jobs:
       - name: Check repository invariants
         run: python scripts/ci_checks.py
 
+      - name: Check version metadata
+        run: python scripts/check_version.py
+
       - name: Check web JavaScript syntax
         run: find workbench/web -name '*.js' -print0 | xargs -0 -n1 node --check
 

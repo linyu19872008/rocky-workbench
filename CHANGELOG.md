@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-01
+
+### Added
+
+- Local web UI and CLI share one SQLite repository catalog.
+- Check and sync switch to the configured target branch and fast-forward only;
+  dirty, diverged, and missing-branch repos are skipped.
+- English and Simplified Chinese UI strings, theme switching, and per-row actions.
+- Numbered, forward-only SQL migrations applied on startup.
+- CI across Python 3.11–3.14 on Ubuntu and 3.13 on macOS, with ruff, repository
+  invariant checks, coverage reporting, and a required `ci-ok` gate.
+- `python3 -m workbench --version`.
+
+[Unreleased]: https://github.com/linyu19872008/rocky-workbench/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.1.0
