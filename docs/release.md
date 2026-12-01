@@ -49,7 +49,8 @@ record why in the release notes. Do not leave the ruleset disabled.
 
 ## PyPI trusted publishing
 
-The `pypi` job is inert until both sides are configured:
+The `pypi` job is enabled when the repository variable `PYPI_ENABLED` is
+`true` (it is set for this repository). Both sides must stay in sync:
 
 1. On PyPI, add a **pending publisher** for a new project:
    - owner: `linyu19872008`
@@ -62,8 +63,9 @@ The `pypi` job is inert until both sides are configured:
    storing an API token.
 
 Use TestPyPI first if you want a dry run; it needs a separate publisher and
-workflow/environment. Until `PYPI_ENABLED` is set, releases are GitHub-only and
-the README's `pip install .` / release wheel instructions apply.
+workflow/environment. If `PYPI_ENABLED` is unset, releases are GitHub-only.
+The `pypi-smoke` job installs the published version from PyPI after upload and
+fails the release when the artifact is not installable.
 
 ## 1.0.0 gate
 

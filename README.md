@@ -26,17 +26,17 @@ A local workbench that checks out each enabled repo to its target branch and **f
 - `git` installed locally; remote name `origin`
 - **Choose folder…** uses macOS `osascript` (you can also type a path)
 
-From the project root:
+Install from PyPI:
+
+```bash
+pipx install rocky-workbench
+rocky-workbench serve
+```
+
+Or run from a checkout without installing:
 
 ```bash
 python3 -m workbench serve
-```
-
-Or install it and use the console entry point:
-
-```bash
-python3 -m pip install .
-rocky-workbench serve
 ```
 
 Open http://127.0.0.1:8765/ (the terminal prints the real URL). Another port: `python3 -m workbench serve --port 8766`. Stop with Ctrl+C.

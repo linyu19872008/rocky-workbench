@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-01
+
+### Added
+
+- PyPI distribution with trusted publishing; `pipx install rocky-workbench`
+  and `pip install rocky-workbench` are supported.
+- A post-publish smoke job installs the released version from PyPI and runs
+  `rocky-workbench --version`.
+
+### Changed
+
+- The release workflow publishes to PyPI when `PYPI_ENABLED` is `true`.
+- README install instructions recommend PyPI, with checkout runs as the
+  alternative.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added
@@ -32,6 +47,7 @@ All notable changes to this project are documented here. The format follows
   invariant checks, coverage reporting, and a required `ci-ok` gate.
 - `python3 -m workbench --version`.
 
-[Unreleased]: https://github.com/linyu19872008/rocky-workbench/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/linyu19872008/rocky-workbench/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.3.0
 [0.2.0]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.2.0
 [0.1.0]: https://github.com/linyu19872008/rocky-workbench/releases/tag/v0.1.0
