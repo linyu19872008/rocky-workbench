@@ -27,17 +27,17 @@
 - 本机已安装 `git`，远端名为 `origin`
 - 「选择目录…」依赖 macOS 的 `osascript`（也可手填路径）
 
-在本目录执行：
+从 PyPI 安装：
+
+```bash
+pipx install rocky-workbench
+rocky-workbench serve
+```
+
+或直接在本目录运行、不安装：
 
 ```bash
 python3 -m workbench serve
-```
-
-也可以安装后使用命令行入口：
-
-```bash
-python3 -m pip install .
-rocky-workbench serve
 ```
 
 浏览器打开 http://127.0.0.1:8765/ （终端会打印实际地址）。换端口：`python3 -m workbench serve --port 8766`。按 Ctrl+C 停止。

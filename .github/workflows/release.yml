@@ -127,3 +127,32 @@ jobs:
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist/
+
+  pypi-smoke:
+    name: pypi-smoke
+    needs: pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install released version from PyPI
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          installed=0
+          for attempt in 1 2 3 4 5 6; do
+            if python -m pip install --disable-pip-version-check "rocky-workbench==${version}"; then
+              installed=1
+              break
+            fi
+            echo "PyPI is not serving ${version} yet (attempt ${attempt})"
+            sleep 10
+          done
+          if [ "$installed" != "1" ]; then
+            echo "Could not install rocky-workbench==${version} from PyPI"
+            exit 1
+          fi
+          rocky-workbench --version
