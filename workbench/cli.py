@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -83,6 +84,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
             "  python3 -m workbench sync\n"
             "  python3 -m workbench sync api-mall-v2 vue-manage\n"
             "  python3 -m workbench serve\n"
+            "  python3 -m workbench doctor\n"
             "\n"
             "The Python package is still named workbench, so use python3 -m workbench.\n"
             "Catalog defaults to data/workbench.db in a checkout, or the user data directory when installed.\n"
@@ -113,11 +115,31 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     serve = sub.add_parser("serve", help="Start local Rocky Workbench web UI")
     serve.add_argument("--host", default="127.0.0.1", help="Bind address (localhost only by default)")
     serve.add_argument("--port", type=int, default=8765, help="Port (default 8765)")
+
+    doctor = sub.add_parser("doctor", help="Check tools, repositories, ports, and configuration")
+    doctor.add_argument("--json", action="store_true", help="Print a stable JSON report")
+    doctor.add_argument("--network", action="store_true", help="Also check remotes and gh authentication")
+    doctor.add_argument("--strict", action="store_true", help="Treat warnings as failures")
+    doctor.add_argument("--manifest", type=Path, default=None, help="Override the default manifest path")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
+    if args.command == "doctor":
+        from workbench.doctor.runner import run_doctor
+
+        try:
+            report = run_doctor(args.db, network=args.network, manifest_path=args.manifest)
+        except Exception as exc:
+            die(f"Doctor failed: {exc}")
+        if args.json:
+            print(json.dumps(report.as_dict(), ensure_ascii=False, indent=2))
+        else:
+            print_report(report)
+        if report.has_failures() or (args.strict and report.has_warnings()):
+            return 1
+        return 0
     adopt_legacy_db(args.db)
     if getattr(args, "jobs", 1) < 1:
         die("--jobs must be at least 1")
@@ -147,6 +169,25 @@ def main(argv: list[str] | None = None) -> int:
     if any(outcome.kind in {"missing", "failed"} for outcome in results):
         return 1
     return 0
+
+
+def print_report(report) -> None:
+    counts = report.summary()
+    print(
+        f"Doctor  {counts['fail']} fail · {counts['warn']} warn · "
+        f"{counts['pass']} pass · {counts['skip']} skip  ({report.duration_ms} ms)"
+    )
+    print(f"manifest: {report.manifest_path}")
+    current = None
+    for check in report.sorted_checks():
+        if check.category != current:
+            current = check.category
+            print(f"\n[{current}]")
+        print(f"  {check.severity.upper():5} {check.title}")
+        if check.detail:
+            print(f"        {check.detail}")
+        if check.fix:
+            print(f"        fix: {check.fix}")
 
 
 def _run_cli(specs, jobs: int, worker, progress: str) -> list[Outcome]:

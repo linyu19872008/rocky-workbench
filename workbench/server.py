@@ -70,6 +70,16 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             names = query.get("name", [])
             self._stream(lambda send: self._run_status(send, names, fetch))
             return
+        if path == "/api/doctor/stream":
+            network = query.get("network", ["0"])[0] in {"1", "true"}
+            self._stream(lambda send: self._run_doctor(send, network))
+            return
+        if path == "/api/doctor/manifest":
+            from workbench.doctor.manifest import default_manifest_path
+
+            manifest = default_manifest_path()
+            self._json({"path": str(manifest), "exists": manifest.is_file()})
+            return
         self._static(path)
 
     def do_POST(self) -> None:
@@ -188,6 +198,34 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             send({"type": "error", "message": str(exc)})
         finally:
             OPERATIONS.release()
+
+    def _run_doctor(self, send, network: bool) -> None:
+        from workbench.doctor.manifest import default_manifest_path
+        from workbench.doctor.runner import run_doctor
+
+        try:
+            manifest = default_manifest_path()
+            send(
+                {
+                    "type": "start",
+                    "network": network,
+                    "manifestPath": str(manifest),
+                    "manifestExists": manifest.is_file(),
+                }
+            )
+            report = run_doctor(self.db_path, network=network)
+            for check in report.sorted_checks():
+                send({"type": "result", "check": check.as_dict()})
+            send(
+                {
+                    "type": "done",
+                    "summary": report.summary(),
+                    "durationMs": report.duration_ms,
+                    "manifestPath": report.manifest_path,
+                }
+            )
+        except Exception as exc:
+            send({"type": "error", "message": str(exc)})
 
     def _run_sync(self, send, names: list[str]) -> None:
         if not OPERATIONS.acquire():
