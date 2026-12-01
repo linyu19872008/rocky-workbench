@@ -3,6 +3,7 @@
   <h1>Rocky Workbench</h1>
   <p>
     <a href="https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml"><img src="https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   </p>
   <p><a href="README.md">English</a> | <strong>简体中文</strong></p>
 </div>
@@ -174,4 +175,8 @@ python3 -m unittest discover -s tests
 
 `docs/ux-overhaul-plan.md` 是历史 UX 方案记录，不是现行规范。
 
-行为说明有变更时，请同时更新 [README.md](README.md) 与本文。
+行为说明有变更时，请同时更新 [README.md](README.md) 与本文。另见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [SECURITY.md](SECURITY.md)。
+
+## 许可证
+
+本项目采用 MIT 许可证，详见 [LICENSE](LICENSE)。

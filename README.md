@@ -3,6 +3,7 @@
   <h1>Rocky Workbench</h1>
   <p>
     <a href="https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml"><img src="https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   </p>
   <p><strong>English</strong> | <a href="README.zh-CN.md">简体中文</a></p>
 </div>
@@ -174,4 +175,8 @@ Entrypoint: `workbench/__main__.py` → `workbench.cli`. UI and CLI must keep th
 
 `docs/ux-overhaul-plan.md` is a historical UX write-up (Chinese), not the current spec.
 
-When you change behavior described here, update **both** `README.md` and `README.zh-CN.md`.
+When you change behavior described here, update **both** `README.md` and `README.zh-CN.md`. See also [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE).

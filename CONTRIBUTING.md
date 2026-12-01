@@ -1,0 +1,35 @@
+# Contributing
+
+Thanks for helping improve Rocky Workbench. Chinese documentation: [README.zh-CN.md](README.zh-CN.md).
+
+## Development setup
+
+- Python 3.10+
+- Local `git`
+- No third-party Python packages (stdlib only)
+
+```bash
+python3 -m unittest discover -s tests
+python3 -m workbench serve
+```
+
+CI runs the same tests on Python 3.10 / 3.11 / 3.12 for pushes and PRs to `main`.
+
+## Before you open a PR
+
+1. Keep the project dependency-free unless there is a strong reason and discussion first.
+2. UI and CLI must keep the **same sync semantics** (`workbench/repos/git.py`). Add or update tests under `tests/`, especially `tests/test_git_safety.py` for checkout / skip / fast-forward behavior.
+3. If user-facing behavior or docs change, update **both** [README.md](README.md) and [README.zh-CN.md](README.zh-CN.md).
+4. Prefer small, focused PRs with a clear description of the problem and the fix.
+
+## Where to look
+
+See the **Development** section in [README.md](README.md) for the “change → file” map and how to add a sidebar page.
+
+## Security
+
+Do not file public issues for vulnerabilities. Follow [SECURITY.md](SECURITY.md).
+
+## License
+
+By contributing, you agree that your contributions are licensed under the MIT License ([LICENSE](LICENSE)).
