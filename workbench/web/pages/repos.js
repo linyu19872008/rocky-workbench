@@ -591,7 +591,14 @@
     const run = S.run;
     const elapsed = Math.max(1, Math.round((Date.now() - run.startedAt) / 1000));
     const pct = run.total ? Math.min(100, Math.round((run.done / run.total) * 100)) : 0;
-    els.runLabel.textContent = t("repos.run_progress", { verb: verbLabel(run.verb), done: run.done, total: run.total, elapsed: elapsed });
+    const current = (run.running && run.running.length) ? run.running[0] : "";
+    let label = current
+      ? t("repos.run_progress_current", { verb: verbLabel(run.verb), done: run.done, total: run.total, current: current, elapsed: elapsed })
+      : t("repos.run_progress", { verb: verbLabel(run.verb), done: run.done, total: run.total, elapsed: elapsed });
+    if (Date.now() - (run.lastProgressAt || run.startedAt) > 15000) {
+      label += " · " + t("repos.run_stalled");
+    }
+    els.runLabel.textContent = label;
     els.progressFill.style.width = pct + "%";
     els.progress.setAttribute("aria-valuenow", String(pct));
   }
@@ -1136,9 +1143,11 @@
     });
   }
 
-  function stopWaiting() {
-    if (!S.controller) return;
-    S.controller.abort();
+  async function stopWaiting() {
+    try {
+      await requestJSON("/api/repos/sync/cancel", { method: "POST" });
+    } catch (error) {}
+    if (S.controller) S.controller.abort();
   }
 
   async function runStatus(names, options) {
@@ -1166,7 +1175,16 @@
     const generation = ++S.generation;
     S.busy = true;
     S.summary = null;
-    S.run = { verb: opts.verb || VERB_CHECK, total: names.length, done: 0, startedAt: Date.now() };
+    S.run = {
+      verb: opts.verb || VERB_CHECK,
+      total: names.length,
+      done: 0,
+      startedAt: Date.now(),
+      lastEventAt: Date.now(),
+      lastProgressAt: Date.now(),
+      running: names.slice(),
+      current: names[0] || "",
+    };
     names.forEach((name) => { const row = repoByName(name); if (row) row._running = true; });
     const controller = new AbortController();
     S.controller = controller;
@@ -1194,12 +1212,37 @@
         }
         await readEvents(response, (event) => {
           if (generation !== S.generation) return;
-          if (event.type === "row") {
+          if (event.type === "start") {
+            S.run.total = Number(event.total) || names.length;
+            S.run.startedAt = Number(event.startedAt) || S.run.startedAt;
+            S.run.running = Array.isArray(event.names) ? event.names.slice() : names.slice();
+            S.run.current = S.run.running[0] || "";
+            S.run.lastEventAt = Date.now();
+            S.run.lastProgressAt = Date.now();
+            renderRunBar();
+          } else if (event.type === "repo_start") {
+            if (event.name) {
+              if (!S.run.running.includes(event.name)) S.run.running.push(event.name);
+              S.run.current = event.name;
+            }
+            S.run.lastEventAt = Date.now();
+            S.run.lastProgressAt = Date.now();
+            renderRunBar();
+          } else if (event.type === "heartbeat") {
+            S.run.running = Array.isArray(event.running) ? event.running.slice() : [];
+            S.run.current = S.run.running[0] || "";
+            S.run.lastEventAt = Date.now();
+            renderRunBar();
+          } else if (event.type === "row") {
             if (event.row && event.row.name) {
               const row = repoByName(event.row.name);
               if (row) row._running = false;
               mergeRow(event.row);
+              S.run.running = S.run.running.filter((name) => name !== event.row.name);
+              S.run.current = S.run.running[0] || "";
               S.run.done += 1;
+              S.run.lastEventAt = Date.now();
+              S.run.lastProgressAt = Date.now();
               patchRow(event.row.id);
               renderRunBar();
               scheduleLiveRefresh();
@@ -1212,8 +1255,13 @@
               elapsedMs: Date.now() - S.run.startedAt,
               names: names.slice(),
             });
+            S.run.lastEventAt = Date.now();
+            S.run.lastProgressAt = Date.now();
           }
         });
+        if (!runError && !aborted && !S.summary && generation === S.generation) {
+          runError = t("repos.connection_lost");
+        }
         const lockBusy = isLockBusyMessage(runError) && retries < 5;
         if (!lockBusy || generation !== S.generation) break;
         retries += 1;

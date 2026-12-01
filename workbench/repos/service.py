@@ -13,12 +13,15 @@ from pathlib import Path
 
 from workbench.repos.config_file import STAY, ConfigError, RepoSpec, check_repo_name
 from workbench.repos.git import (
+    CancelToken,
+    OperationCancelled,
     Outcome,
     current_branch,
     git,
     invalid_repo,
     is_git_repo,
     last_line,
+    set_cancel_token,
     status_one,
     sync_one,
 )
@@ -71,10 +74,22 @@ def run_all(
     jobs: int,
     worker: Callable[[RepoSpec], Outcome],
     on_result: Callable[[Outcome], None] | None = None,
+    on_start: Callable[[RepoSpec], None] | None = None,
+    cancel: CancelToken | None = None,
 ) -> list[Outcome]:
     results: list[Outcome] = []
+
+    def run_one(spec: RepoSpec) -> Outcome:
+        set_cancel_token(cancel)
+        try:
+            if on_start is not None:
+                on_start(spec)
+            return worker(spec)
+        finally:
+            set_cancel_token(None)
+
     pool = ThreadPoolExecutor(max_workers=max(1, jobs))
-    futures = {pool.submit(worker, spec): spec for spec in specs}
+    futures = {pool.submit(run_one, spec): spec for spec in specs}
     try:
         for future in as_completed(futures):
             spec = futures[future]
@@ -82,12 +97,20 @@ def run_all(
                 outcome = future.result()
             except subprocess.TimeoutExpired:
                 outcome = invalid_repo(spec, "Timed out", detail_code="timeout")
+            except OperationCancelled:
+                outcome = invalid_repo(spec, "Operation cancelled", detail_code="cancelled")
+            except (BrokenPipeError, ConnectionResetError):
+                if cancel is not None:
+                    cancel.cancel()
+                raise
             except Exception as exc:
                 outcome = invalid_repo(spec, str(exc), detail_code="failed")
             results.append(outcome)
             if on_result is not None:
                 on_result(outcome)
     except BaseException:
+        if cancel is not None:
+            cancel.cancel()
         for future in futures:
             future.cancel()
         pool.shutdown(wait=False, cancel_futures=True)
@@ -104,10 +127,12 @@ def collect_status(
     fetch: bool,
     jobs: int = DEFAULT_JOBS,
     on_result: Callable[[Outcome], None] | None = None,
+    on_start: Callable[[RepoSpec], None] | None = None,
+    cancel: CancelToken | None = None,
 ) -> list[Outcome]:
     ensure_ready(db_path)
     specs = select_specs(list_repos(db_path, enabled_only=True), names)
-    return run_all(specs, jobs, lambda spec: status_one(spec, fetch=fetch), on_result)
+    return run_all(specs, jobs, lambda spec: status_one(spec, fetch=fetch), on_result, on_start, cancel)
 
 
 def collect_sync(
@@ -116,10 +141,12 @@ def collect_sync(
     *,
     jobs: int = DEFAULT_JOBS,
     on_result: Callable[[Outcome], None] | None = None,
+    on_start: Callable[[RepoSpec], None] | None = None,
+    cancel: CancelToken | None = None,
 ) -> list[Outcome]:
     ensure_ready(db_path)
     specs = select_specs(list_repos(db_path, enabled_only=True), names)
-    return run_all(specs, jobs, sync_one, on_result)
+    return run_all(specs, jobs, sync_one, on_result, on_start, cancel)
 
 
 def change_branch(db_path: Path, repo_id: int, branch: str) -> RepoSpec:
@@ -400,9 +427,28 @@ class OperationLock:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
+        self._current: CancelToken | None = None
+        self._state = threading.Lock()
 
     def acquire(self) -> bool:
         return self._lock.acquire(blocking=False)
+
+    def set_current(self, token: CancelToken) -> None:
+        with self._state:
+            self._current = token
+
+    def clear_current(self, token: CancelToken) -> None:
+        with self._state:
+            if self._current is token:
+                self._current = None
+
+    def cancel_current(self) -> bool:
+        with self._state:
+            token = self._current
+        if token is None:
+            return False
+        token.cancel()
+        return True
 
     def release(self) -> None:
         self._lock.release()

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
+import threading
 from dataclasses import dataclass
 
 from workbench.repos.config_file import STAY, ConfigError, RepoSpec
 
-GIT_TIMEOUT = 180
+GIT_TIMEOUT = 60
+FETCH_TIMEOUT = 180
 
 
 @dataclass
@@ -52,25 +55,139 @@ def last_line(text: str) -> str:
     return lines[-1] if lines else ""
 
 
+class OperationCancelled(Exception):
+    """Raised when a sync/status operation is cancelled by the user."""
+
+
+class CancelToken:
+    """Cancel an operation and terminate any Git processes it started."""
+
+    def __init__(self) -> None:
+        self._event = threading.Event()
+        self._lock = threading.Lock()
+        self._processes: set[subprocess.Popen] = set()
+
+    def cancelled(self) -> bool:
+        return self._event.is_set()
+
+    def check(self) -> None:
+        if self._event.is_set():
+            raise OperationCancelled("Operation cancelled")
+
+    def register(self, process: subprocess.Popen) -> None:
+        with self._lock:
+            self._processes.add(process)
+        if self._event.is_set():
+            _kill_process_tree(process)
+
+    def unregister(self, process: subprocess.Popen) -> None:
+        with self._lock:
+            self._processes.discard(process)
+
+    def cancel(self) -> None:
+        self._event.set()
+        with self._lock:
+            processes = list(self._processes)
+        for process in processes:
+            _kill_process_tree(process)
+
+
+_ACTIVE = threading.local()
+
+
+def set_cancel_token(token: CancelToken | None) -> None:
+    _ACTIVE.token = token
+
+
+def _kill_process_tree(process: subprocess.Popen) -> None:
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                capture_output=True,
+                timeout=5,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            process.kill()
+        return
+    try:
+        os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+    except OSError:
+        process.kill()
+
+
+def _run_process(
+    command: list[str],
+    env: dict[str, str],
+    timeout: float,
+    cancel: CancelToken | None = None,
+) -> subprocess.CompletedProcess[str]:
+    options: dict = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+        "env": env,
+    }
+    if os.name == "nt":
+        options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        options["start_new_session"] = True
+    if cancel is not None:
+        cancel.check()
+    process = subprocess.Popen(command, **options)
+    if cancel is not None:
+        cancel.register(process)
+    try:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            _kill_process_tree(process)
+            try:
+                stdout, stderr = process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                stdout, stderr = "", ""
+            raise subprocess.TimeoutExpired(
+                command, timeout, output=stdout, stderr=stderr
+            ) from exc
+        if cancel is not None and cancel.cancelled():
+            raise OperationCancelled("Operation cancelled")
+        return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+    finally:
+        if cancel is not None:
+            cancel.unregister(process)
+
+
 def git(path: str, *args: str, timeout: int = GIT_TIMEOUT) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["LC_ALL"] = "C"
+    env["SSH_ASKPASS_REQUIRE"] = "never"
+    env["GIT_HTTP_LOW_SPEED_LIMIT"] = "1"
+    env["GIT_HTTP_LOW_SPEED_TIME"] = "30"
     if os.name == "nt":
         env["GCM_INTERACTIVE"] = "Never"
-    command = ["git", "-c", "advice.detachedHead=false", "-c", "core.quotepath=false"]
+    if not env.get("GIT_SSH_COMMAND"):
+        env["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes -o ConnectTimeout=15"
+    command = [
+        "git",
+        "-c",
+        "advice.detachedHead=false",
+        "-c",
+        "core.quotepath=false",
+        "-c",
+        "http.lowSpeedLimit=1",
+        "-c",
+        "http.lowSpeedTime=30",
+    ]
     if os.name == "nt":
         command.extend(["-c", "core.longpaths=true"])
     command.extend(["-C", path, *args])
-    return subprocess.run(
-        command,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=timeout,
-        env=env,
-    )
+    return _run_process(command, env, timeout, getattr(_ACTIVE, "token", None))
 
 
 def is_git_repo(path: str) -> bool:
@@ -175,7 +292,7 @@ def resolve_target(spec: RepoSpec, current: str | None) -> str:
 
 
 def fetch_branch(path: str, branch: str) -> tuple[str, str]:
-    fetched = git(path, "fetch", "origin", branch)
+    fetched = git(path, "fetch", "origin", branch, timeout=FETCH_TIMEOUT)
     if fetched.returncode == 0:
         if origin_ref_exists(path, branch):
             return "ok", ""

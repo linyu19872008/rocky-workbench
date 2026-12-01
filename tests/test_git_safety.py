@@ -2,6 +2,8 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -110,22 +112,48 @@ if __name__ == "__main__":
 
 
 class GitCommandTest(unittest.TestCase):
-    @mock.patch.object(git_module.subprocess, "run")
+    @mock.patch.object(git_module, "_run_process")
     def test_windows_git_uses_utf8_and_long_paths(self, run):
+        run.return_value = subprocess.CompletedProcess([], 0, "", "")
         with mock.patch.object(git_module.os, "name", "nt"):
             git_module.git("C:\\repo", "status", "--porcelain")
 
         command = run.call_args.args[0]
-        kwargs = run.call_args.kwargs
+        env = run.call_args.args[1]
         self.assertIn("core.quotepath=false", command)
         self.assertIn("core.longpaths=true", command)
-        self.assertEqual(kwargs["encoding"], "utf-8")
-        self.assertEqual(kwargs["env"]["GCM_INTERACTIVE"], "Never")
+        self.assertEqual(env["GIT_TERMINAL_PROMPT"], "0")
+        self.assertEqual(env["GCM_INTERACTIVE"], "Never")
+        self.assertEqual(env["SSH_ASKPASS_REQUIRE"], "never")
 
-    @mock.patch.object(git_module.subprocess, "run")
+    @mock.patch.object(git_module, "_run_process")
     def test_posix_git_does_not_enable_windows_long_paths(self, run):
+        run.return_value = subprocess.CompletedProcess([], 0, "", "")
         with mock.patch.object(git_module.os, "name", "posix"):
             git_module.git("/repo", "status", "--porcelain")
 
         command = run.call_args.args[0]
+        env = run.call_args.args[1]
         self.assertNotIn("core.longpaths=true", command)
+        self.assertNotIn("GCM_INTERACTIVE", env)
+
+    def test_process_timeout_kills_the_tree(self):
+        with self.assertRaises(subprocess.TimeoutExpired):
+            git_module._run_process(
+                [sys.executable, "-c", "import time; time.sleep(5)"],
+                os.environ.copy(),
+                0.5,
+            )
+
+    def test_cancel_token_kills_the_process(self):
+        token = git_module.CancelToken()
+        threading.Timer(0.2, token.cancel).start()
+        started = time.monotonic()
+        with self.assertRaises(git_module.OperationCancelled):
+            git_module._run_process(
+                [sys.executable, "-c", "import time; time.sleep(10)"],
+                os.environ.copy(),
+                10,
+                token,
+            )
+        self.assertLess(time.monotonic() - started, 5)

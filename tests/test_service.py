@@ -14,9 +14,10 @@ sys.path.insert(0, str(ROOT))
 import workbench.repos.service as service_module
 from tests.support import remove_tree
 from workbench.repos.config_file import ConfigError, RepoSpec
-from workbench.repos.git import Outcome
+from workbench.repos.git import CancelToken, Outcome
 from workbench.repos.service import (
     FolderCancelled,
+    OperationLock,
     available_repos,
     branch_choices,
     choose_folder,
@@ -242,3 +243,18 @@ class FolderPickTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OperationLockTest(unittest.TestCase):
+    def test_current_operation_can_be_cancelled(self):
+        lock = OperationLock()
+        token = CancelToken()
+        self.assertTrue(lock.acquire())
+        try:
+            lock.set_current(token)
+            self.assertTrue(lock.cancel_current())
+            self.assertTrue(token.cancelled())
+            lock.clear_current(token)
+            self.assertFalse(lock.cancel_current())
+        finally:
+            lock.release()
