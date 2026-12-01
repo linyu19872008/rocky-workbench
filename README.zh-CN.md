@@ -1,12 +1,12 @@
 <div align="center">
-  <img src="workbench/web/icon.png" alt="Rocky Workbench" width="120">
+  <img src="https://raw.githubusercontent.com/linyu19872008/rocky-workbench/main/workbench/web/icon.png" alt="Rocky Workbench" width="120">
   <h1>Rocky Workbench</h1>
   <p>
     <a href="https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml"><img src="https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="https://pypi.org/project/rocky-workbench/"><img src="https://img.shields.io/pypi/v/rocky-workbench" alt="PyPI version"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+    <a href="https://github.com/linyu19872008/rocky-workbench/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   </p>
-  <p><a href="README.md">English</a> | <strong>简体中文</strong></p>
+  <p><a href="https://github.com/linyu19872008/rocky-workbench/blob/main/README.md">English</a> | <strong>简体中文</strong></p>
 </div>
 
 ## 这是什么
@@ -18,7 +18,7 @@
 - 服务只监听本机（`127.0.0.1` / `localhost` / `::1`）
 - 仓库名是 `rocky-workbench`；命令入口仍是 Python 包：`python3 -m workbench …`
 - **页面**支持中文 / 英文（默认跟随浏览器语言，可在侧栏地球图标切换并记住）；**CLI、API 返回值与服务端日志仅英文**
-- 英文说明见 [README.md](README.md)
+- 英文说明见 [README.md](https://github.com/linyu19872008/rocky-workbench/blob/main/README.md)
 
 ## 快速开始
 
@@ -199,7 +199,7 @@ python3 -m build
 
 `docs/ux-overhaul-plan.md` 是历史 UX 方案记录，不是现行规范。
 
-行为说明有变更时，请同时更新 [README.md](README.md) 与本文。另见 [CONTRIBUTING.md](CONTRIBUTING.md)、[docs/release.md](docs/release.md) 与 [SECURITY.md](SECURITY.md)。
+行为说明有变更时，请同时更新 [README.md](https://github.com/linyu19872008/rocky-workbench/blob/main/README.md) 与本文。另见 [CONTRIBUTING.md](https://github.com/linyu19872008/rocky-workbench/blob/main/CONTRIBUTING.md)、[docs/release.md](https://github.com/linyu19872008/rocky-workbench/blob/main/docs/release.md) 与 [SECURITY.md](https://github.com/linyu19872008/rocky-workbench/blob/main/SECURITY.md)。
 
 ## 语言
 
@@ -209,4 +209,4 @@ python3 -m build
 
 ## 许可证
 
-本项目采用 MIT 许可证，详见 [LICENSE](LICENSE)。
+本项目采用 MIT 许可证，详见 [LICENSE](https://github.com/linyu19872008/rocky-workbench/blob/main/LICENSE)。

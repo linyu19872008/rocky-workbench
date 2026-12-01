@@ -13,6 +13,7 @@ WEB_ROOT = ROOT / "workbench" / "web"
 LOCALES_FILE = WEB_ROOT / "i18n" / "locales.js"
 INDEX_FILE = WEB_ROOT / "index.html"
 MIGRATIONS_DIR = ROOT / "workbench" / "migrations"
+README_FILES = (ROOT / "README.md", ROOT / "README.zh-CN.md")
 
 LOCALE_START = re.compile(r'^  (?:"(?P<quoted>[\w-]+)"|(?P<plain>\w+)): \{$')
 LOCALE_END = re.compile(r"^  \},?$")
@@ -20,6 +21,9 @@ LOCALE_ENTRY = re.compile(r'^    "((?:[^"\\]|\\.)*)": "((?:[^"\\]|\\.)*)",?$')
 PLACEHOLDER = re.compile(r"\{[^{}]+\}")
 MIGRATION_FILE = re.compile(r"^(?P<number>\d{3})_[a-z0-9_]+\.sql$")
 ASSET_REF = re.compile(r'(?:src|href)="(?P<path>/[^"#]*)"')
+HTML_REF = re.compile(r'(?:src|href)="([^"]+)"')
+MD_LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)")
+REF_PREFIXES = ("https://", "http://", "mailto:", "#")
 
 
 def _decode(text: str, number: int) -> str:
@@ -147,11 +151,37 @@ def check_static_assets() -> str:
     return f"{len(references)} asset reference(s)"
 
 
+def relative_refs(text: str) -> list[tuple[int, str]]:
+    found: list[tuple[int, str]] = []
+    in_fence = False
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.strip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        for reference in [*HTML_REF.findall(line), *MD_LINK.findall(line)]:
+            if not reference.startswith(REF_PREFIXES):
+                found.append((number, reference))
+    return found
+
+
+def check_readme_refs() -> str:
+    problems: list[str] = []
+    for path in README_FILES:
+        for number, reference in relative_refs(path.read_text(encoding="utf-8")):
+            problems.append(f"{path.relative_to(ROOT)}:{number}: relative reference {reference!r}")
+    if problems:
+        raise ValueError("; ".join(problems))
+    return f"{len(README_FILES)} README(s)"
+
+
 CHECKS = (
     ("locales", check_locales),
     ("migrations", check_migrations),
     ("menus", check_menus),
     ("static assets", check_static_assets),
+    ("readme refs", check_readme_refs),
 )
 
 
