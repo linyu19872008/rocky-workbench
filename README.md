@@ -3,6 +3,7 @@
   <h1>Rocky Workbench</h1>
   <p>
     <a href="https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml"><img src="https://github.com/linyu19872008/rocky-workbench/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="https://pypi.org/project/rocky-workbench/"><img src="https://img.shields.io/pypi/v/rocky-workbench" alt="PyPI version"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   </p>
   <p><strong>English</strong> | <a href="README.zh-CN.md">简体中文</a></p>
